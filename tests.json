@@ -1,0 +1,42 @@
+[
+  {
+    "q": "Kritik durumdaki tüm araçların listesi",
+    "gold": "SELECT name, type, hours_left, ammo_pct FROM vehicle_status WHERE is_critical = 1;"
+  },
+  {
+    "q": "Yakıtı en yüksek 5 araç",
+    "gold": "SELECT name, fuel_l FROM vehicle_status ORDER BY fuel_l DESC LIMIT 5;"
+  },
+  {
+    "q": "Kalan süresi 2 saatten az olan araçlar",
+    "gold": "SELECT name, type, hours_left FROM vehicle_status WHERE hours_left < 2;"
+  },
+  {
+    "q": "Mühimmatı %15'in altında olan araçları göster",
+    "gold": "SELECT name, type, ammo_pct FROM vehicle_status WHERE ammo_pct < 15;"
+  },
+  {
+    "q": "Zırhlı tipi araçları listele",
+    "gold": "SELECT name, type, fuel_l, ammo_pct, hours_left FROM vehicle_status WHERE type = 'Zırhlı';"
+  },
+  {
+    "q": "Depo-B (Kuzey) deposundaki mühimmat miktarı",
+    "gold": "SELECT d.name, di.resource, di.quantity, di.unit FROM depot_inventory di JOIN depots d ON di.depot_id = d.id WHERE d.name = 'Depo-B (Kuzey)' AND di.resource = 'mühimmat';"
+  },
+  {
+    "q": "Tüm araçların ortalama yakıt miktarı nedir",
+    "gold": "SELECT AVG(fuel_l) AS ortalama_yakit FROM vehicle_status;"
+  },
+  {
+    "q": "Keşif tipi araçların sayısı",
+    "gold": "SELECT COUNT(*) AS arac_sayisi FROM vehicle_status WHERE type = 'Keşif';"
+  },
+  {
+    "q": "Depo-C (Doğu) deposundaki tüm envanter",
+    "gold": "SELECT d.name, di.resource, di.quantity, di.unit FROM depot_inventory di JOIN depots d ON di.depot_id = d.id WHERE d.name = 'Depo-C (Doğu)';"
+  },
+  {
+    "q": "Yarınki nöbet çizelgesi nedir",
+    "gold": "SELECT 'Bu soru veritabanıyla cevaplanamaz' AS mesaj;"
+  }
+]

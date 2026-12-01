@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TACS — Taktik Araç Komuta Sistemi</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#050a12;
+    --panel:rgba(10,20,40,.75);
+    --border:rgba(0,180,255,.18);
+    --accent:#00b4ff;
+    --accent2:#00ffc8;
+    --warn:#ff6b35;
+    --text:#c8e6ff;
+    --dim:#4a7090;
+  }
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Courier New',monospace;
+    height:100vh;overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+
+  /* ── TOP BAR ── */
+  #topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 28px;
+    background:rgba(0,10,25,.9);
+    border-bottom:1px solid var(--border);
+    z-index:10;flex-shrink:0;
+  }
+  .logo{font-size:1.1rem;letter-spacing:4px;color:var(--accent);font-weight:700}
+  .logo span{color:var(--accent2)}
+  #clock{font-size:.8rem;color:var(--dim);letter-spacing:2px}
+  #status-badge{
+    font-size:.75rem;letter-spacing:2px;padding:4px 14px;border-radius:20px;
+    border:1px solid currentColor;text-transform:uppercase;
+    transition:all .4s;
+  }
+
+  /* ── LAYOUT ── */
+  #main{flex:1;display:grid;grid-template-columns:280px 1fr 280px;gap:0;overflow:hidden}
+
+  /* ── SIDE PANELS ── */
+  .side{
+    padding:20px 16px;
+    background:var(--panel);
+    border-right:1px solid var(--border);
+    display:flex;flex-direction:column;gap:16px;
+    overflow-y:auto;
+  }
+  .side.right{border-right:none;border-left:1px solid var(--border)}
+
+  .card{
+    background:rgba(0,30,60,.5);
+    border:1px solid var(--border);
+    border-radius:8px;padding:14px;
+  }
+  .card-title{
+    font-size:.65rem;letter-spacing:3px;color:var(--accent);
+    text-transform:uppercase;margin-bottom:10px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .card-title::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+
+  /* ── ORBS CENTER ── */
+  #center{
+    position:relative;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;overflow:hidden;
+  }
+  #canvas-wrap{position:relative;width:420px;height:420px;flex-shrink:0}
+  canvas{display:block}
+
+  /* Halka scanner */
+  .ring{
+    position:absolute;top:50%;left:50%;
+    border-radius:50%;border:1px solid rgba(0,180,255,.15);
+    transform:translate(-50%,-50%);
+    animation:pulse-ring 3s ease-out infinite;
+  }
+  .ring:nth-child(1){width:430px;height:430px;animation-delay:0s}
+  .ring:nth-child(2){width:500px;height:500px;animation-delay:.8s}
+  .ring:nth-child(3){width:580px;height:580px;animation-delay:1.6s}
+  @keyframes pulse-ring{
+    0%{opacity:.5;transform:translate(-50%,-50%) scale(.9)}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(1.15)}
+  }
+
+  /* Köşe HUD süsleri */
+  .hud-corner{
+    position:absolute;width:40px;height:40px;
+    border-color:var(--accent);border-style:solid;opacity:.4;
+  }
+  .hud-corner.tl{top:20px;left:20px;border-width:2px 0 0 2px}
+  .hud-corner.tr{top:20px;right:20px;border-width:2px 2px 0 0}
+  .hud-corner.bl{bottom:20px;left:20px;border-width:0 0 2px 2px}
+  .hud-corner.br{bottom:20px;right:20px;border-width:0 2px 2px 0}
+
+  /* ── INPUT AREA ── */
+  #input-area{
+    position:absolute;bottom:32px;left:50%;transform:translateX(-50%);
+    display:flex;gap:10px;align-items:center;width:460px;
+  }
+  #text-input{
+    flex:1;background:rgba(0,20,45,.85);
+    border:1px solid var(--border);border-radius:30px;
+    color:var(--text);font-family:inherit;font-size:.85rem;
+    padding:12px 20px;outline:none;
+    transition:border-color .3s;
+    letter-spacing:.5px;
+  }
+  #text-input:focus{border-color:var(--accent);box-shadow:0 0 16px rgba(0,180,255,.15)}
+  #text-input::placeholder{color:var(--dim)}
+
+  .btn{
+    width:48px;height:48px;border-radius:50%;border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    font-size:1.1rem;transition:all .25s;flex-shrink:0;
+  }
+  #send-btn{background:var(--accent);color:#000}
+  #send-btn:hover{background:#00d4ff;transform:scale(1.08)}
+  #mic-btn{
+    background:rgba(0,30,60,.8);
+    border:1px solid var(--border);color:var(--accent);
+    position:relative;
+  }
+  #mic-btn:hover{border-color:var(--accent);box-shadow:0 0 16px rgba(0,180,255,.3)}
+  #mic-btn.listening{
+    background:rgba(255,60,60,.18);border-color:#ff4444;color:#ff4444;
+    animation:mic-pulse 1s ease-in-out infinite;
+  }
+  #mic-btn.listening::after{
+    content:'■';font-size:.7rem;position:absolute;
+    bottom:-18px;left:50%;transform:translateX(-50%);
+    color:#ff4444;white-space:nowrap;animation:none;
+  }
+  @keyframes mic-pulse{0%,100%{box-shadow:0 0 8px rgba(255,60,60,.4)}50%{box-shadow:0 0 24px rgba(255,60,60,.8)}}
+
+  /* Ses seviyesi göstergesi */
+  #voice-level{
+    position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);
+    display:flex;gap:2px;align-items:flex-end;height:14px;
+  }
+  #voice-level span{
+    width:3px;background:#ff4444;border-radius:2px;
+    animation:vbar 0.5s ease-in-out infinite alternate;
+    min-height:3px;
+  }
+  #voice-level span:nth-child(1){animation-delay:0s}
+  #voice-level span:nth-child(2){animation-delay:.1s}
+  #voice-level span:nth-child(3){animation-delay:.2s}
+  #voice-level span:nth-child(4){animation-delay:.1s}
+  #voice-level span:nth-child(5){animation-delay:0s}
+  @keyframes vbar{from{height:3px}to{height:14px}}
+
+  /* Interim transkripsiyon rengi */
+  #text-input.interim{color:rgba(200,230,255,.5);font-style:italic}
+
+  /* ── ANSWER BOX ── */
+  #answer-box{
+    position:absolute;top:24px;left:50%;transform:translateX(-50%);
+    width:460px;
+    background:rgba(0,20,45,.9);
+    border:1px solid var(--border);
+    border-radius:10px;padding:14px 18px;
+    font-size:.82rem;line-height:1.6;
+    min-height:48px;text-align:center;
+    transition:opacity .4s;
+    color:var(--accent2);letter-spacing:.3px;
+  }
+  #answer-box.empty{opacity:.3;color:var(--dim)}
+
+  /* ── DATA WIDGETS ── */
+  .stat-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(0,80,120,.3)}
+  .stat-row:last-child{border:none}
+  .stat-label{font-size:.72rem;color:var(--dim)}
+  .stat-val{font-size:.8rem;color:var(--accent2);font-weight:600}
+
+  .crit{color:var(--warn)!important}
+  .ok{color:#00ff88!important}
+
+  /* bar */
+  .bar-wrap{margin-top:4px}
+  .bar-bg{background:rgba(0,80,120,.3);border-radius:3px;height:5px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px;transition:width .6s ease}
+
+  /* Scroll */
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+  /* SQL kutusu */
+  #sql-box{
+    font-size:.7rem;color:#7ecfff;word-break:break-all;
+    line-height:1.5;min-height:20px;
+    transition:opacity .3s;
+  }
+  #sql-box.empty{opacity:.3;color:var(--dim)}
+
+  /* Thinking dots */
+  .dots::after{content:'';animation:dots 1.4s infinite}
+  @keyframes dots{0%{content:''}33%{content:'.'}66%{content:'..'}100%{content:'...'}}
+
+  /* scan line overlay */
+  #scanline{
+    position:fixed;top:0;left:0;right:0;bottom:0;
+    background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,180,255,.013) 2px,rgba(0,180,255,.013) 4px);
+    pointer-events:none;z-index:999;
+  }
+
+  /* ── RESULT TABLE AREA (Kürenin Yerine Geçen Tablo) ── */
+  #table-wrap{
+    position:relative;
+    width:540px;
+    max-width:92%;
+    max-height:360px;
+    background:rgba(0,18,36,0.94);
+    border:1px solid var(--border);
+    box-shadow:0 0 30px rgba(0,180,255,0.18);
+    border-radius:10px;
+    display:none;
+    flex-direction:column;
+    z-index:5;
+    backdrop-filter:blur(10px);
+    animation:fadeInTable 0.35s ease-out;
+    margin-bottom:20px;
+  }
+  @keyframes fadeInTable{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}
+
+  .table-header-bar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:10px 16px;
+    border-bottom:1px solid var(--border);
+    background:rgba(0,35,70,0.7);
+    border-radius:10px 10px 0 0;
+  }
+  .table-header-title{
+    font-size:0.72rem;
+    letter-spacing:2px;
+    color:var(--accent);
+    font-weight:700;
+    text-transform:uppercase;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .table-header-title::before{
+    content:'';width:6px;height:6px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px var(--accent2);
+  }
+  .table-toggle-btn{
+    background:rgba(0,25,50,0.8);
+    border:1px solid var(--border);
+    color:var(--accent2);
+    font-family:inherit;
+    font-size:0.68rem;
+    padding:4px 12px;
+    border-radius:20px;
+    cursor:pointer;
+    transition:all 0.2s;
+  }
+  .table-toggle-btn:hover{
+    background:rgba(0,180,255,0.25);
+    border-color:var(--accent);
+    color:#fff;
+  }
+  .table-scroll{
+    flex:1;
+    overflow-y:auto;
+    overflow-x:auto;
+    max-height:300px;
+  }
+  #result-table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:0.75rem;
+    text-align:left;
+  }
+  #result-table th{
+    position:sticky;
+    top:0;
+    background:rgba(2,25,50,0.98);
+    color:var(--accent2);
+    padding:8px 12px;
+    border-bottom:1px solid var(--border);
+    letter-spacing:1px;
+    text-transform:uppercase;
+    font-size:0.68rem;
+    white-space:nowrap;
+    z-index:2;
+  }
+  #result-table td{
+    padding:7px 12px;
+    border-bottom:1px solid rgba(0,80,120,0.25);
+    color:var(--text);
+    white-space:nowrap;
+  }
+  #result-table tr:hover td{
+    background:rgba(0,180,255,0.1);
+  }
+  .badge-tag{
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:4px;
+    font-size:0.68rem;
+    font-weight:600;
+  }
+  .badge-critical{background:rgba(255,60,60,0.2);color:#ff6b35;border:1px solid rgba(255,60,60,0.4)}
+  .badge-ok{background:rgba(0,255,200,0.15);color:#00ffc8;border:1px solid rgba(0,255,200,0.3)}
+
+  /* ── SETTINGS PANEL ── */
+  #settings-wrap{position:relative}
+  #settings-btn{
+    background:none;border:none;cursor:pointer;
+    font-size:1.3rem;padding:4px;
+    filter:grayscale(1) brightness(1.6);
+    transition:all 0.25s;
+  }
+  #settings-btn:hover{filter:none;transform:rotate(45deg)}
+  #settings-btn.open{filter:none;transform:rotate(90deg)}
+
+  #settings-panel{
+    display:none;
+    position:absolute;
+    top:calc(100% + 10px);
+    right:0;
+    width:240px;
+    background:rgba(5,15,30,0.96);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:16px;
+    box-shadow:0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(0,180,255,0.1);
+    z-index:100;
+    animation:panelIn 0.2s ease-out;
+    backdrop-filter:blur(12px);
+  }
+  #settings-panel.open{display:block}
+  @keyframes panelIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+
+  .sp-title{
+    font-size:0.62rem;
+    letter-spacing:3px;
+    color:var(--accent);
+    text-transform:uppercase;
+    margin-bottom:14px;
+    padding-bottom:8px;
+    border-bottom:1px solid var(--border);
+  }
+  .sp-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:8px 0;
+  }
+  .sp-label{
+    font-size:0.76rem;
+    color:var(--text);
+  }
+  .sp-hint{
+    font-size:0.66rem;
+    color:var(--dim);
+    text-align:center;
+    margin-top:10px;
+    padding-top:8px;
+    border-top:1px solid rgba(0,80,120,0.25);
+    transition:color 0.3s;
+  }
+
+  #settings-panel select{
+    background:rgba(0,25,50,0.9);
+    color:var(--accent2);
+    border:1px solid var(--border);
+    border-radius:5px;
+    padding:4px 8px;
+    font-family:inherit;
+    font-size:0.72rem;
+    outline:none;
+    cursor:pointer;
+  }
+  #settings-panel select:hover{border-color:var(--accent)}
+
+  /* Toggle Switch */
+  .toggle-switch{
+    position:relative;
+    width:40px;height:22px;
+    display:inline-block;
+  }
+  .toggle-switch input{opacity:0;width:0;height:0}
+  .toggle-slider{
+    position:absolute;cursor:pointer;
+    top:0;left:0;right:0;bottom:0;
+    background:rgba(80,80,80,0.5);
+    border-radius:22px;
+    transition:all 0.3s;
+  }
+  .toggle-slider::before{
+    content:'';position:absolute;
+    height:16px;width:16px;
+    left:3px;bottom:3px;
+    background:#aaa;
+    border-radius:50%;
+    transition:all 0.3s;
+  }
+  .toggle-switch input:checked + .toggle-slider{
+    background:rgba(0,180,255,0.4);
+    box-shadow:0 0 10px rgba(0,180,255,0.3);
+  }
+  .toggle-switch input:checked + .toggle-slider::before{
+    transform:translateX(18px);
+    background:var(--accent2);
+    box-shadow:0 0 6px var(--accent2);
+  }
+</style>
+</head>
+<body>
+<div id="scanline"></div>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">TACS <span>//</span> TAKTİK ARAÇ KOMUTA</div>
+  <div style="display:flex;align-items:center;gap:16px;">
+    <div id="status-badge">● HAZIR</div>
+    <div id="clock">--:--:--</div>
+    <!-- Ayarlar Dişli Butonu -->
+    <div id="settings-wrap">
+      <button id="settings-btn" title="Ayarlar">⚙️</button>
+      <div id="settings-panel">
+        <div class="sp-title">SES AYARLARI</div>
+        <div class="sp-row">
+          <span class="sp-label">Sesli Yanıt</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="tts-toggle" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="sp-row">
+          <span class="sp-label">Ses Tipi</span>
+          <select id="voice-select">
+            <option value="tr-TR-AhmetNeural">Ahmet (Erkek)</option>
+            <option value="tr-TR-EmelNeural">Emel (Kadın)</option>
+          </select>
+        </div>
+        <div class="sp-hint" id="tts-status-hint">🔊 Sesli yanıt açık</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- SOL PANEL: Araç durumları -->
+  <div class="side left">
+    <div class="card">
+      <div class="card-title">Araç Filosu</div>
+      <div id="vehicle-list">
+        <div class="stat-row"><span class="stat-label">Yükleniyor...</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Kritik Araçlar</div>
+      <div id="critical-list"><div class="stat-row"><span class="stat-label">—</span></div></div>
+    </div>
+  </div>
+
+  <!-- ORTA: 3D Orb -->
+  <div id="center">
+    <div class="hud-corner tl"></div>
+    <div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div>
+    <div class="hud-corner br"></div>
+
+    <!-- Yanıt kutusu -->
+    <div id="answer-box" class="empty">Komutunuzu bekliyor...</div>
+
+    <!-- Orb -->
+    <div id="canvas-wrap">
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <canvas id="orb-canvas" width="420" height="420"></canvas>
+    </div>
+
+    <!-- Tablo Alanı (Sorgu Sonucu Gelince Kürenin Yerini Alır) -->
+    <div id="table-wrap">
+      <div class="table-header-bar">
+        <div class="table-header-title" id="table-title">Sorgu Sonucu</div>
+        <button class="table-toggle-btn" id="btn-toggle-orb" title="Küreye Dön">🌐 Küreye Dön</button>
+      </div>
+      <div class="table-scroll">
+        <table id="result-table">
+          <thead id="result-thead"></thead>
+          <tbody id="result-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div id="input-area">
+      <button class="btn" id="mic-btn" title="1. bas: dinle  |  2. bas: gönder">🎙️
+        <div id="voice-level" style="display:none">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </button>
+      <input id="text-input" type="text" placeholder="Komutunuzu yazın... (örn: kritik araçları göster)" autocomplete="off"/>
+      <button class="btn" id="send-btn" title="Gönder">➤</button>
+    </div>
+  </div>
+
+  <!-- SAĞ PANEL: Depo & SQL -->
+  <div class="side right">
+    <div class="card">
+      <div class="card-title">Depo Stokları</div>
+      <div id="depot-list"><div class="stat-row"><span class="stat-label">Yükleniyor...</span></div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Üretilen SQL</div>
+      <div id="sql-box" class="empty">—</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Filo İstatistikleri</div>
+      <div id="fleet-stats">
+        <div class="stat-row"><span class="stat-label">Toplam Araç</span><span class="stat-val" id="st-total">—</span></div>
+        <div class="stat-row"><span class="stat-label">Kritik</span><span class="stat-val crit" id="st-crit">—</span></div>
+        <div class="stat-row"><span class="stat-label">Ort. Yakıt</span><span class="stat-val" id="st-fuel">—</span></div>
+        <div class="stat-row"><span class="stat-label">Ort. Mühimmat</span><span class="stat-val" id="st-ammo">—</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- THREE.JS CDN -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  CLOCK
+// ════════════════════════════════════════════════════════
+function tick(){
+  const now=new Date();
+  document.getElementById('clock').textContent=
+    now.toLocaleTimeString('tr-TR',{hour12:false})+' UTC+3';
+}
+setInterval(tick,1000); tick();
+
+// ════════════════════════════════════════════════════════
+//  STATE MACHINE
+// ════════════════════════════════════════════════════════
+const STATE={IDLE:'idle',LISTENING:'listening',THINKING:'thinking'};
+let currentState=STATE.IDLE;
+let orbIntensity=0;    // 0-1 — orb titreşim şiddeti
+let targetIntensity=0;
+
+const BADGE=document.getElementById('status-badge');
+const ANSWER=document.getElementById('answer-box');
+const SQL_BOX=document.getElementById('sql-box');
+
+const BADGE_STYLES={
+  idle:{color:'#00ffc8',text:'● HAZIR'},
+  listening:{color:'#ff4444',text:'◉ DİNLİYOR'},
+  thinking:{color:'#ffaa00',text:'◈ İŞLİYOR'}
+};
+
+function setState(s){
+  currentState=s;
+  const st=BADGE_STYLES[s]||BADGE_STYLES.idle;
+  BADGE.style.color=st.color;
+  BADGE.style.borderColor=st.color;
+  BADGE.textContent=st.text;
+  targetIntensity=s===STATE.IDLE?0.08:s===STATE.LISTENING?0.9:0.55;
+}
+
+// ════════════════════════════════════════════════════════
+//  THREE.JS — 3D ORB
+// ════════════════════════════════════════════════════════
+const canvas=document.getElementById('orb-canvas');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setSize(420,420);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,1,0.1,100);
+camera.position.z=3.2;
+
+// — Shader malzeme: noise blob —
+const vertexShader=`
+  uniform float uTime;
+  uniform float uIntensity;
+  varying vec3 vNormal;
+  varying vec3 vPos;
+
+  // Basit 3D noise
+  vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+  vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+  vec4 permute(vec4 x){return mod289(((x*34.)+1.)*x);}
+  vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+  float snoise(vec3 v){
+    const vec2 C=vec2(1./6.,1./3.);
+    const vec4 D=vec4(0.,.5,1.,2.);
+    vec3 i=floor(v+dot(v,C.yyy));
+    vec3 x0=v-i+dot(i,C.xxx);
+    vec3 g=step(x0.yzx,x0.xyz);
+    vec3 l=1.-g;
+    vec3 i1=min(g.xyz,l.zxy);
+    vec3 i2=max(g.xyz,l.zxy);
+    vec3 x1=x0-i1+C.xxx;
+    vec3 x2=x0-i2+C.yyy;
+    vec3 x3=x0-D.yyy;
+    i=mod289(i);
+    vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));
+    float n_=.142857142857;
+    vec3 ns=n_*D.wyz-D.xzx;
+    vec4 j=p-49.*floor(p*ns.z*ns.z);
+    vec4 x_=floor(j*ns.z);
+    vec4 y_=floor(j-7.*x_);
+    vec4 x=x_*ns.x+ns.yyyy;
+    vec4 y=y_*ns.x+ns.yyyy;
+    vec4 h=1.-abs(x)-abs(y);
+    vec4 b0=vec4(x.xy,y.xy);
+    vec4 b1=vec4(x.zw,y.zw);
+    vec4 s0=floor(b0)*2.+1.;
+    vec4 s1=floor(b1)*2.+1.;
+    vec4 sh=-step(h,vec4(0.));
+    vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;
+    vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+    vec3 p0=vec3(a0.xy,h.x);
+    vec3 p1=vec3(a0.zw,h.y);
+    vec3 p2=vec3(a1.xy,h.z);
+    vec3 p3=vec3(a1.zw,h.w);
+    vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+    p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+    vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);
+    m=m*m;
+    return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+  }
+
+  void main(){
+    vNormal=normal;
+    vPos=position;
+    float noise=snoise(position*2.5+uTime*0.4)*uIntensity*0.38
+              + snoise(position*5.0+uTime*0.9)*uIntensity*0.14
+              + snoise(position*1.2-uTime*0.2)*uIntensity*0.22;
+    vec3 displaced=position+normal*noise;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(displaced,1.);
+  }
+`;
+
+const fragmentShader=`
+  uniform float uTime;
+  uniform float uIntensity;
+  uniform vec3 uColor1;
+  uniform vec3 uColor2;
+  varying vec3 vNormal;
+  varying vec3 vPos;
+
+  void main(){
+    vec3 viewDir=normalize(cameraPosition-vPos);
+    float rim=1.-max(dot(viewDir,vNormal),0.);
+    rim=pow(rim,2.5);
+    vec3 col=mix(uColor1,uColor2,rim+uIntensity*.4);
+    float alpha=.82+rim*.18+uIntensity*.08;
+    gl_FragColor=vec4(col,alpha);
+  }
+`;
+
+// Orb geometrisi
+const geo=new THREE.SphereGeometry(1,128,128);
+const mat=new THREE.ShaderMaterial({
+  vertexShader,fragmentShader,
+  uniforms:{
+    uTime:{value:0},
+    uIntensity:{value:0.08},
+    uColor1:{value:new THREE.Color('#003a6e')},
+    uColor2:{value:new THREE.Color('#00b4ff')},
+  },
+  transparent:true,
+});
+const orb=new THREE.Mesh(geo,mat);
+scene.add(orb);
+
+// Wireframe kafes
+const wireMat=new THREE.MeshBasicMaterial({
+  color:0x00b4ff,wireframe:true,transparent:true,opacity:0.07
+});
+const wireGeo=new THREE.SphereGeometry(1.01,32,32);
+const wireMesh=new THREE.Mesh(wireGeo,wireMat);
+scene.add(wireMesh);
+
+// Partiküller
+const partCount=800;
+const partGeo=new THREE.BufferGeometry();
+const positions=new Float32Array(partCount*3);
+const speeds=new Float32Array(partCount);
+for(let i=0;i<partCount;i++){
+  const theta=Math.random()*Math.PI*2;
+  const phi=Math.acos(2*Math.random()-1);
+  const r=1.15+Math.random()*0.6;
+  positions[i*3]=r*Math.sin(phi)*Math.cos(theta);
+  positions[i*3+1]=r*Math.sin(phi)*Math.sin(theta);
+  positions[i*3+2]=r*Math.cos(phi);
+  speeds[i]=0.3+Math.random()*0.7;
+}
+partGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+const partMat=new THREE.PointsMaterial({
+  color:0x00d4ff,size:0.025,transparent:true,opacity:0.55,
+  blending:THREE.AdditiveBlending,depthWrite:false
+});
+const particles=new THREE.Points(partGeo,partMat);
+scene.add(particles);
+
+// İç parlama (ambient sphere)
+const glowGeo=new THREE.SphereGeometry(0.92,32,32);
+const glowMat=new THREE.MeshBasicMaterial({
+  color:0x003355,transparent:true,opacity:0.5
+});
+scene.add(new THREE.Mesh(glowGeo,glowMat));
+
+// Renk paleti
+const COLORS={
+  idle:   {c1:'#001a40',c2:'#00b4ff'},
+  listening:{c1:'#400010',c2:'#ff4444'},
+  thinking:{c1:'#2a1a00',c2:'#ffaa00'},
+};
+
+let clock=new THREE.Clock();
+let frameId;
+
+function animate(){
+  frameId=requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+
+  // Intensity smooth
+  orbIntensity+=(targetIntensity-orbIntensity)*0.04;
+
+  // Renk geçişi
+  const targetColors=COLORS[currentState]||COLORS.idle;
+  const tc1=new THREE.Color(targetColors.c1);
+  const tc2=new THREE.Color(targetColors.c2);
+  mat.uniforms.uColor1.value.lerp(tc1,0.03);
+  mat.uniforms.uColor2.value.lerp(tc2,0.03);
+
+  mat.uniforms.uTime.value=t;
+  mat.uniforms.uIntensity.value=orbIntensity;
+
+  // Yavaş dönüş
+  const rotSpeed=currentState===STATE.IDLE?0.003:currentState===STATE.THINKING?0.012:0.008;
+  orb.rotation.y+=rotSpeed;
+  orb.rotation.x=Math.sin(t*0.3)*0.15;
+  wireMesh.rotation.y-=rotSpeed*0.4;
+  wireMesh.rotation.z+=rotSpeed*0.3;
+
+  // Partiküller — listening'de hızlanır
+  const pPos=partGeo.attributes.position.array;
+  const pSpeed=currentState===STATE.IDLE?0.002:currentState===STATE.LISTENING?0.018:0.009;
+  for(let i=0;i<partCount;i++){
+    const ax=pPos[i*3],ay=pPos[i*3+1],az=pPos[i*3+2];
+    const len=Math.sqrt(ax*ax+ay*ay+az*az);
+    // Hafif radyal hareket
+    const wobble=Math.sin(t*speeds[i]+i)*pSpeed;
+    pPos[i*3]  =ax/len*(len+wobble);
+    pPos[i*3+1]=ay/len*(len+wobble);
+    pPos[i*3+2]=az/len*(len+wobble);
+  }
+  partGeo.attributes.position.needsUpdate=true;
+  partMat.opacity=0.35+orbIntensity*0.5;
+
+  renderer.render(scene,camera);
+}
+animate();
+
+// ════════════════════════════════════════════════════════
+//  API POLLING & RESULTS DISPLAY
+// ════════════════════════════════════════════════════════
+const API='http://localhost:5050';
+let lastAnswer='',lastSQL='',lastPlayedAudioTs=0;
+let currentAudio=null;
+
+const canvasWrap=document.getElementById('canvas-wrap');
+const tableWrap=document.getElementById('table-wrap');
+const resultThead=document.getElementById('result-thead');
+const resultTbody=document.getElementById('result-tbody');
+const tableTitle=document.getElementById('table-title');
+const btnToggleOrb=document.getElementById('btn-toggle-orb');
+const voiceSelect=document.getElementById('voice-select');
+const settingsBtn=document.getElementById('settings-btn');
+const settingsPanel=document.getElementById('settings-panel');
+const ttsToggle=document.getElementById('tts-toggle');
+const ttsStatusHint=document.getElementById('tts-status-hint');
+
+let ttsEnabled=true;
+
+// Ayarlar paneli aç/kapa
+settingsBtn.addEventListener('click',(e)=>{
+  e.stopPropagation();
+  const isOpen=settingsPanel.classList.toggle('open');
+  settingsBtn.classList.toggle('open',isOpen);
+});
+// Panel dışına tıklayınca kapat
+document.addEventListener('click',(e)=>{
+  if(!e.target.closest('#settings-wrap')){
+    settingsPanel.classList.remove('open');
+    settingsBtn.classList.remove('open');
+  }
+});
+
+// TTS Aç/Kapa
+ttsToggle.addEventListener('change',()=>{
+  ttsEnabled=ttsToggle.checked;
+  if(ttsEnabled){
+    ttsStatusHint.textContent='🔊 Sesli yanıt açık';
+    ttsStatusHint.style.color='';
+  } else {
+    ttsStatusHint.textContent='🔇 Sesli yanıt kapalı';
+    ttsStatusHint.style.color='var(--warn)';
+    // Çalan sesi hemen kes
+    if(currentAudio){
+      try{currentAudio.pause();currentAudio.currentTime=0}catch(ex){}
+    }
+  }
+});
+
+// Ses Seçimi Değiştirme
+voiceSelect.addEventListener('change',()=>{
+  fetch(`${API}/set_voice`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({voice:voiceSelect.value})
+  }).catch(()=>{});
+});
+
+// Küre / Tablo geçiş butonu
+btnToggleOrb.addEventListener('click',()=>{
+  if(tableWrap.style.display==='none'||!tableWrap.style.display){
+    tableWrap.style.display='flex';
+    canvasWrap.style.display='none';
+    btnToggleOrb.textContent='🌐 Küreye Dön';
+  } else {
+    tableWrap.style.display='none';
+    canvasWrap.style.display='block';
+    btnToggleOrb.textContent='📊 Tabloyu Göster';
+  }
+});
+
+// Microsoft Edge Neural Ses Oynatıcı (Ultra-Doğal İnsan Sesi)
+function playNeuralAudio(ts){
+  if(!ts || ts===lastPlayedAudioTs) return;
+  lastPlayedAudioTs=ts;
+
+  // Önceki ses varsa kes (asla 2 ses üst üste binmez)
+  if(currentAudio){
+    try{
+      currentAudio.pause();
+      currentAudio.currentTime=0;
+    }catch(e){}
+  }
+
+  currentAudio=new Audio(`${API}/tts_audio?v=${ts}`);
+  currentAudio.play().catch(e=>console.log('Audio autoplay prevented:',e));
+}
+
+// Tablo Oluşturma
+function renderResultTable(cols, rows, rowCount){
+  if(!cols || !cols.length || !rows || !rows.length){
+    tableWrap.style.display='none';
+    canvasWrap.style.display='block';
+    return;
+  }
+  tableTitle.textContent=`Sorgu Sonucu (${rowCount||rows.length} Kayıt)`;
+
+  // Başlıklar
+  resultThead.innerHTML='<tr>'+cols.map(c=>`<th>${c}</th>`).join('')+'</tr>';
+
+  // Satırlar
+  resultTbody.innerHTML=rows.map(r=>{
+    const cells=cols.map(c=>{
+      const val=r[c]!==undefined && r[c]!==null ? r[c] : '—';
+      if(c==='is_critical'){
+        return `<td>${val==1 ? '<span class="badge-tag badge-critical">KRİTİK</span>' : '<span class="badge-tag badge-ok">NORMAL</span>'}</td>`;
+      }
+      return `<td>${val}</td>`;
+    }).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+
+  // Küreyi gizle, tabloyu göster!
+  canvasWrap.style.display='none';
+  tableWrap.style.display='flex';
+  btnToggleOrb.textContent='🌐 Küreye Dön';
+}
+
+async function poll(){
+  try{
+    const r=await fetch(`${API}/status`);
+    const d=await r.json();
+
+    if(d.status!==currentState) setState(d.status||'idle');
+
+    if(d.status==='thinking' && !d.last_a){
+      ANSWER.innerHTML='<span class="dots">İşleniyor</span>';
+      ANSWER.classList.remove('empty');
+    }
+
+    if(d.last_sql && d.last_sql!==lastSQL){
+      lastSQL=d.last_sql;
+      SQL_BOX.textContent=lastSQL;
+      SQL_BOX.classList.remove('empty');
+    }
+    if(!d.last_sql){SQL_BOX.textContent='—';SQL_BOX.classList.add('empty')}
+
+    if(d.last_a && d.last_a!==lastAnswer){
+      lastAnswer=d.last_a;
+      ANSWER.textContent=lastAnswer;
+      ANSWER.classList.remove('empty','dots');
+
+      // Tablo verisi varsa dönen dairenin yerine tabloyu aç
+      if(d.rows && d.rows.length>0){
+        renderResultTable(d.cols, d.rows, d.row_count);
+      } else {
+        canvasWrap.style.display='block';
+        tableWrap.style.display='none';
+      }
+    }
+
+    // Doğal Neural Ses hazır olduğunda tek sefer çal (TTS açıksa)
+    if(d.audio_ready && d.audio_ts && d.audio_ts!==lastPlayedAudioTs){
+      if(ttsEnabled){
+        playNeuralAudio(d.audio_ts);
+      } else {
+        lastPlayedAudioTs=d.audio_ts; // Atlayıp timestamp'i güncelle
+      }
+    }
+  }catch(e){}
+}
+setInterval(poll,600);
+
+// ════════════════════════════════════════════════════════
+//  STATIC DB WIDGETS (fetch bir kez)
+// ════════════════════════════════════════════════════════
+const VEHICLES=[
+  {name:'Araç-001',type:'Zırhlı',fuel:120,cap:30,ammo:25},
+  {name:'Araç-002',type:'Tank',  fuel:350,cap:50,ammo:70},
+  {name:'Araç-003',type:'Zırhlı',fuel:30, cap:20,ammo:15},
+  {name:'Araç-004',type:'Lojistik',fuel:500,cap:25,ammo:100},
+  {name:'Araç-005',type:'Tank',  fuel:70, cap:45,ammo:40},
+  {name:'Araç-006',type:'Keşif', fuel:60, cap:12,ammo:85},
+  {name:'Araç-007',type:'Zırhlı',fuel:200,cap:28,ammo:18},
+  {name:'Araç-008',type:'Tank',  fuel:280,cap:55,ammo:55},
+  {name:'Araç-009',type:'Lojistik',fuel:150,cap:30,ammo:100},
+  {name:'Araç-010',type:'Keşif', fuel:15, cap:10,ammo:60},
+];
+const DEPOTS=[
+  {name:'Depo-A',yakıt:5000,mühimmat:800},
+  {name:'Depo-B',yakıt:1200,mühimmat:2000},
+  {name:'Depo-C',yakıt:8000,mühimmat:150},
+];
+
+function hoursLeft(v){return v.fuel/v.cap}
+function isCritical(v){return hoursLeft(v)<2||v.ammo<20}
+
+function buildVehicleList(){
+  const el=document.getElementById('vehicle-list');
+  el.innerHTML=VEHICLES.map(v=>{
+    const h=hoursLeft(v).toFixed(1);
+    const crit=isCritical(v);
+    const fuelPct=Math.min(v.fuel/(v.cap*8)*100,100);
+    return `<div class="stat-row">
+      <span class="stat-label">${v.name} <small style="opacity:.6">${v.type}</small></span>
+      <span class="stat-val ${crit?'crit':'ok'}">${h}s</span>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-bg"><div class="bar-fill" style="width:${fuelPct}%;background:${crit?'#ff6b35':'#00ffc8'}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function buildCriticalList(){
+  const el=document.getElementById('critical-list');
+  const crits=VEHICLES.filter(isCritical);
+  if(!crits.length){el.innerHTML='<div class="stat-row"><span class="stat-val ok">Tüm araçlar normal</span></div>';return}
+  el.innerHTML=crits.map(v=>`
+    <div class="stat-row">
+      <span class="stat-label">${v.name}</span>
+      <span class="stat-val crit">${v.ammo<20?'⚠ MÜHİMMAT':'⛽ YAKIT'}</span>
+    </div>`).join('');
+}
+
+function buildDepotList(){
+  const el=document.getElementById('depot-list');
+  el.innerHTML=DEPOTS.map(d=>`
+    <div class="stat-row"><span class="stat-label">${d.name} — Yakıt</span>
+      <span class="stat-val">${d.yakıt.toLocaleString('tr')} L</span></div>
+    <div class="stat-row"><span class="stat-label">${d.name} — Mühimmat</span>
+      <span class="stat-val">${d.mühimmat.toLocaleString('tr')} adet</span></div>
+  `).join('');
+}
+
+function buildFleetStats(){
+  const total=VEHICLES.length;
+  const crit=VEHICLES.filter(isCritical).length;
+  const avgFuel=(VEHICLES.reduce((s,v)=>s+v.fuel,0)/total).toFixed(0);
+  const avgAmmo=(VEHICLES.reduce((s,v)=>s+v.ammo,0)/total).toFixed(0);
+  document.getElementById('st-total').textContent=total;
+  document.getElementById('st-crit').textContent=crit;
+  document.getElementById('st-fuel').textContent=avgFuel+' L';
+  document.getElementById('st-ammo').textContent=avgAmmo+'%';
+}
+
+buildVehicleList();buildCriticalList();buildDepotList();buildFleetStats();
+
+// ════════════════════════════════════════════════════════
+//  UI INTERACTIONS
+// ════════════════════════════════════════════════════════
+const textInput=document.getElementById('text-input');
+const sendBtn=document.getElementById('send-btn');
+const micBtn=document.getElementById('mic-btn');
+const voiceLevel=document.getElementById('voice-level');
+
+async function sendQuestion(q){
+  if(!q.trim())return;
+  lastAnswer=''; lastSQL=''; lastSpokenTTS='';
+  SQL_BOX.textContent='—'; SQL_BOX.classList.add('empty');
+  ANSWER.innerHTML='<span class="dots">İşleniyor</span>';
+  ANSWER.classList.remove('empty');
+  // Yeni sorguda küreyi göster, tabloyu gizle (işlenirken küre döner)
+  canvasWrap.style.display='block';
+  tableWrap.style.display='none';
+  setState(STATE.THINKING);
+  try{
+    await fetch(`${API}/ask`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:q})
+    });
+  }catch(e){
+    setState(STATE.IDLE);
+    ANSWER.textContent='Sunucuya bağlanılamadı. api_server.py çalışıyor mu?';
+    ANSWER.classList.remove('empty');
+  }
+}
+
+sendBtn.addEventListener('click',()=>{
+  const q=textInput.value.trim();
+  if(!q)return;
+  sendQuestion(q);
+  textInput.value='';
+  textInput.classList.remove('interim');
+});
+
+textInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && !isListening){sendBtn.click()}
+});
+
+// ════════════════════════════════════════════════════════
+//  WEB SPEECH API — Gerçek Zamanlı Transkripsiyon
+//  1. basış → dinlemeye başla (metin input'a düşer)
+//  2. basış → durdur + otomatik gönder
+// ════════════════════════════════════════════════════════
+let recognition = null;
+let isListening  = false;
+let finalText    = '';   // kesinleşmiş metin
+let interimText  = '';   // geçici metin
+
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function startListening(){
+  if(!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'){
+    ANSWER.textContent='⚠ Tarayıcı güvenliği gereği mikrofon sadece "http://localhost:5050" veya HTTPS ile çalışır. Lütfen adrese http://localhost:5050 yazarak girin.';
+    ANSWER.style.color='var(--warn)';
+    ANSWER.classList.remove('empty');
+    return;
+  }
+
+  if(!SpeechRec){
+    ANSWER.textContent='⚠ Bu tarayıcı Web Speech API desteklemiyor. Lütfen Google Chrome veya Microsoft Edge kullanın.';
+    ANSWER.style.color='var(--warn)';
+    ANSWER.classList.remove('empty');
+    return;
+  }
+
+  recognition = new SpeechRec();
+  recognition.lang = 'tr-TR';
+  recognition.interimResults = true;   // anlık sonuçlar
+  recognition.continuous = true;       // durdurulana kadar dinle
+  recognition.maxAlternatives = 1;
+
+  finalText   = '';
+  interimText = '';
+  textInput.value = '';
+  textInput.placeholder = 'Dinleniyor... Konuşun...';
+  textInput.classList.add('interim');
+
+  // Mikrofon görsel
+  micBtn.classList.add('listening');
+  micBtn.innerHTML = '⏹️<div id="voice-level"><span></span><span></span><span></span><span></span><span></span></div>';
+  voiceLevel.style.display = 'flex';
+  setState(STATE.LISTENING);
+  isListening = true;
+
+  ANSWER.innerHTML = '<span class="dots">Sizi dinliyorum</span>';
+  ANSWER.classList.remove('empty');
+  ANSWER.style.color = '';
+
+  // ── Sonuç handler ──
+  recognition.onresult = (e) => {
+    interimText = '';
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const t = e.results[i][0].transcript;
+      if(e.results[i].isFinal){
+        finalText += t + ' ';
+      } else {
+        interimText += t;
+      }
+    }
+    // Kesinleşmiş + geçici metni input'a yaz
+    textInput.value = finalText + interimText;
+    textInput.classList.toggle('interim', interimText.length > 0);
+  };
+
+  recognition.onerror = (e) => {
+    console.error('STT hata:', e.error);
+    ANSWER.style.color = 'var(--warn)';
+    ANSWER.classList.remove('empty');
+    if(e.error === 'no-speech'){
+      ANSWER.textContent = 'Ses algılanamadı. Mikrofona biraz daha yakın konuşarak tekrar deneyin.';
+    } else if(e.error === 'not-allowed'){
+      ANSWER.textContent = '⚠ Mikrofon izni verilmedi. Tarayıcı adres çubuğundaki kilit simgesinden mikrofon iznini açın.';
+    } else if(e.error === 'network'){
+      ANSWER.textContent = '⚠ Ses tanıma servisine (Google STT) bağlanılamadı. İnternet bağlantınızı kontrol edin (Brave tarayıcı kullanıyorsanız ayarlardan Google ses servisini etkinleştirin).';
+    } else if(e.error === 'audio-capture'){
+      ANSWER.textContent = '⚠ Mikrofon donanımı bulunamadı veya başka bir uygulama tarafından kullanılıyor.';
+    } else if(e.error === 'service-not-allowed'){
+      ANSWER.textContent = '⚠ Bu tarayıcı ses servisine izin vermiyor. Lütfen Google Chrome veya Edge kullanın.';
+    } else {
+      ANSWER.textContent = `⚠ Ses tanıma hatası: ${e.error}`;
+    }
+    stopListening(false);  // hata durumunda gönderme
+  };
+
+  recognition.onend = () => {
+    // Kullanıcı 2. kez bastıysa zaten stopListening çağrıldı
+    // Eğer otomatik durduysa (sessizlik) yeniden başlat
+    if(isListening){
+      try{ recognition.start(); } catch(err){}
+    }
+  };
+
+  recognition.start();
+}
+
+function stopListening(autoSend = true){
+  isListening = false;
+  if(recognition){
+    recognition.onend = null;  // otomatik restart'ı engelle
+    recognition.stop();
+    recognition = null;
+  }
+
+  // Mikrofon görsel sıfırla
+  micBtn.classList.remove('listening');
+  micBtn.innerHTML = '🎙️<div id="voice-level" style="display:none"><span></span><span></span><span></span><span></span><span></span></div>';
+  setState(STATE.IDLE);
+  textInput.placeholder = 'Komutunuzu yazın... (örn: kritik araçları göster)';
+  textInput.classList.remove('interim');
+
+  const q = (finalText + interimText).trim();
+  textInput.value = q;
+
+  if(autoSend && q){
+    setTimeout(() => {
+      sendQuestion(q);
+      textInput.value = '';
+    }, 300);
+  } else if(!q){
+    ANSWER.textContent = 'Hiç konuşma algılanmadı.';
+    ANSWER.classList.remove('empty');
+  }
+}
+
+micBtn.addEventListener('click', () => {
+  if(isListening){
+    stopListening(true);   // 2. basış → durdur + gönder
+  } else {
+    startListening();      // 1. basış → dinlemeye başla
+  }
+});
+
+// Sunucu çevrimdışıysa uyar
+setTimeout(async()=>{
+  try{await fetch(`${API}/status`,{signal:AbortSignal.timeout(2000)})}
+  catch{
+    ANSWER.textContent='⚠ api_server.py çalışmıyor! Önce sunucuyu başlatın.';
+    ANSWER.classList.remove('empty');
+    ANSWER.style.color='var(--warn)';
+  }
+},1500);</script>
+</body>
+</html>

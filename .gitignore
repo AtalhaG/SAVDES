@@ -1,0 +1,16 @@
+# Python & Sanal Ortam
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# macOS
+.DS_Store
+
+# Geçici ses dosyaları
+*.mp3
+*.wav
+
+# Veritabanını repoya atmak istemezseniz aşağıdaki satırın başındaki # işaretini kaldırın:
+# vehicles.db
