@@ -4,7 +4,8 @@ Araç takip veritabanını oluşturur ve örnek verileri yükler.
 """
 import sqlite3, os
 
-DB_PATH = "vehicles.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "vehicles.db")
 
 def build():
     if os.path.exists(DB_PATH):

@@ -32,7 +32,8 @@ import time
 _AUDIO_AVAILABLE = False
 
 # ─── Ayarlar ─────────────────────────────────────────────────────────────────
-DB_PATH          = "vehicles.db"
+BASE_DIR         = os.path.dirname(os.path.abspath(__file__))
+DB_PATH          = os.path.join(BASE_DIR, "vehicles.db")
 CODER_MODEL      = "qwen2.5-coder:7b"  # Text-to-SQL (Ollama)
 SUMMARY_MODEL    = "qwen2.5-coder:7b"  # Özetleme (Ollama)
 TTS_VOICE        = "tr-TR-EmelNeural"  # edge-tts Türkçe sesi

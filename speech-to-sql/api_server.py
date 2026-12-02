@@ -10,10 +10,11 @@ from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 import edge_tts
 
-sys.path.insert(0, os.path.dirname(__file__))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
 import speech_sql as pipeline
 
-app = Flask(__name__, static_folder=".")
+app = Flask(__name__, static_folder=BASE_DIR)
 CORS(app)
 
 AUDIO_FILE = "/tmp/tacs_last_response.mp3"
@@ -50,7 +51,7 @@ async def synthesize_neural_speech(text: str, voice: str):
 
 @app.route("/")
 def index():
-    return send_from_directory(".", "ui.html")
+    return send_from_directory(BASE_DIR, "ui.html")
 
 @app.route("/favicon.ico")
 def favicon():

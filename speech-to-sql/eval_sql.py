@@ -15,10 +15,14 @@ import argparse
 import json
 import os
 import sys
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
 import speech_sql as pipeline
 
+DEFAULT_TESTS_FILE = os.path.join(BASE_DIR, "tests.json")
 
-def evaluate(test_file: str = "tests.json", model_name: str | None = None):
+
+def evaluate(test_file: str = DEFAULT_TESTS_FILE, model_name: str | None = None):
     if model_name:
         pipeline.CODER_MODEL = model_name
 
@@ -98,7 +102,7 @@ if __name__ == "__main__":
         help="Kullanılacak Ollama coder modeli (varsayılan: speech_sql.CODER_MODEL)"
     )
     parser.add_argument(
-        "--file", type=str, default="tests.json",
+        "--file", type=str, default=DEFAULT_TESTS_FILE,
         help="Test verisi JSON dosyası (varsayılan: tests.json)"
     )
     args = parser.parse_args()
