@@ -22,20 +22,21 @@ flowchart LR
 
 ## Dosyalar
 
-### 1. `demo_producer.py` (Veri Üretici / Simülatör)
-* `Arac-1`, `Arac-2`, `Arac-3` için `100.0 L` başlangıç yakıtıyla her saniye rastgele `2–8 L` tüketim simüle eder.
+### 1. `demo_producer.py` (Sürekli Veri Üretici / Simülatör)
+* `Arac-1`, `Arac-2`, `Arac-3` için `100.0 L` başlangıç yakıtıyla belirlenen aralıklarla (varsayılan **15 sn**, `--interval 30` ile değiştirilebilir) rastgele `2–8 L` tüketim simüle eder ve siz durdurana kadar (`Ctrl+C` veya Geliştirici Paneli → **Durdur**) kesintisiz çalışır.
+* Yakıt `10 L` altına düştüğünde gerçekçi sürekli akış için otomatik ikmal (`100.0 L`, `"ikmal": true`) yapılır.
 * Her mesajı `demo.yakit` topic'ine JSON formatında gönderir:
   ```json
-  {"arac": "Arac-1", "yakit_l": 94.3, "tur": 1}
+  {"arac": "Arac-1", "yakit_l": 94.3, "tur": 1, "ikmal": false, "ts": "14:30:00"}
   ```
 * **`key=ad`:** Aynı araca ait mesajların her zaman aynı **partition**'a düşmesini (sıra garantisi) sağlar.
-* **`produce()` + `poll(0)` + `flush()`:** Mesajları asenkron olarak yüksek hızda tampona alır, `teslim_raporu` callback'i ile partition/offset onaylarını basar ve çıkışta `flush()` ile kuyrukta bekleyen tüm mesajların iletilmesini garanti eder.
+* **`SIGINT` / `SIGTERM` + `flush()`:** Durdurma komutu geldiğinde parçalı uyku anında sonlanır ve `flush()` ile kuyrukta bekleyen mesajlar kaybolmadan kapanır.
 
-### 2. `demo_consumer.py` (Veri Tüketici)
-* `demo.yakit` topic'ine abone olur ve komut satırından verilen tüketici grubuyla (`group.id`, varsayılan `grup-a`) mesajları çeker (`poll(1.0)`).
+### 2. `demo_consumer.py` (Sürekli Veri Tüketici)
+* `demo.yakit` topic'ine abone olur ve siz durdurana kadar `poll(1.0)` ile bloke bekleyerek minimum CPU kullanımıyla mesajları çeker.
 * **`auto.offset.reset: "earliest"`:** İlk kez bağlanan bir grup tüm geçmiş mesajları en baştan (`offset=0`) okur; daha önce okuyan bir grup ise kaldığı offset'ten devam eder.
-* **Düşük Yakıt Kuralı:** `yakit_l < 30.0` olduğunda satırın sonuna `<-- DUSUK YAKIT` uyarısı ekler.
-* **`consumer.close()`:** `Ctrl+C` ile çıkıldığında grubu düzgün kapatır ve son işlenen offset'i Kafka'ya kaydeder.
+* **Uyarı & İkmal Takibi:** `yakit_l < 30.0` olduğunda `<-- DUSUK YAKIT`, ikmal yapıldığında `<-- IKMAL YAPILDI` etiketi basar.
+* **`SIGINT` / `SIGTERM` + `consumer.close()`:** Hem `Ctrl+C` hem de Geliştirici Paneli üzerinden durdurulduğunda grubu düzgün kapatır ve son işlenen offset'i Kafka'ya kaydeder.
 
 ---
 
@@ -65,10 +66,12 @@ source .venv/bin/activate
 python Kafka/demo_consumer.py grup-a
 ```
 
-**2. Terminal — Producer başlat (varsayılan 15 tur, isteğe bağlı tur sayısı verilebilir):**
+**2. Terminal — Producer başlat (varsayılan 15 sn aralıkla sürekli; isteğe bağlı `--interval 30` veya `--turns 10`):**
 ```bash
 source .venv/bin/activate
-python Kafka/demo_producer.py 20
+python Kafka/demo_producer.py --interval 15
+# Daha düşük yük için 30 sn aralıkla:
+python Kafka/demo_producer.py --interval 30
 ```
 
 **Farklı bir tüketici grubuyla tüm geçmişi baştan okumak için:**

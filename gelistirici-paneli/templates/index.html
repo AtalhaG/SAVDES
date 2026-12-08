@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAVDES — Geliştirici Paneli</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <!-- Sol Menü (Modüler Sekme Yapısı) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">S</div>
+        <div>
+          <div class="brand-name">SAVDES</div>
+          <div class="brand-sub">Geliştirici Paneli v0.1</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Ana menü">
+        <button class="nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span>Genel Bakış</span>
+        </button>
+
+        <button class="nav-item" data-view="fleet">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 13l2-5h14l2 5" />
+            <rect x="2" y="13" width="20" height="6" rx="2" />
+            <circle cx="7" cy="19" r="1.5" />
+            <circle cx="17" cy="19" r="1.5" />
+          </svg>
+          <span>Filo &amp; Depolar</span>
+        </button>
+
+        <button class="nav-item" data-view="logs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" y1="19" x2="20" y2="19" />
+          </svg>
+          <span>Canlı Loglar</span>
+        </button>
+
+        <button class="nav-item" data-view="modules">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+            <polyline points="2 17 12 22 22 17" />
+            <polyline points="2 12 12 17 22 12" />
+          </svg>
+          <span>Modül Mimarisi</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <label class="toggle-row">
+          <input type="checkbox" id="auto-refresh-toggle" checked />
+          <span>Otomatik Yenile</span>
+          <select id="refresh-interval-select" class="select" style="margin-left:auto;padding:3px 6px;font-size:11.5px;">
+            <option value="5000">5s</option>
+            <option value="15000" selected>15s</option>
+            <option value="30000">30s</option>
+          </select>
+        </label>
+        <div class="sync-meta">Son güncelleme: <span id="last-sync">—</span></div>
+      </div>
+    </aside>
+
+    <!-- Ana İçerik -->
+    <div class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Genel Bakış</h1>
+          <p id="page-subtitle">SAVDES servis sağlığı, canlı filo özeti ve modül yönetimi</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="pill" id="global-pill">
+            <span class="dot"></span>
+            <span id="global-pill-text">Bağlanıyor...</span>
+          </div>
+          <button class="btn btn-secondary" id="refresh-btn">Yenile</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 1. GENEL BAKIŞ -->
+        <section class="view active" id="view-overview">
+          <!-- KPI Kartları -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Aktif Servisler</div>
+              <div class="kpi-value" id="kpi-services">—</div>
+              <div class="kpi-hint" id="kpi-services-sub">Sağlık kontrolü bekleniyor</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Toplam Filo</div>
+              <div class="kpi-value" id="kpi-vehicles">—</div>
+              <div class="kpi-hint" id="kpi-depots-sub">— depo kayıtlı</div>
+            </div>
+            <div class="kpi-card kpi-danger">
+              <div class="kpi-label">Kritik Araçlar</div>
+              <div class="kpi-value" id="kpi-critical">—</div>
+              <div class="kpi-hint">Saat &lt; 2 veya Mühimmat &lt; %20</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Toplam Yakıt / Ort. Mühimmat</div>
+              <div class="kpi-value" id="kpi-fuel">—</div>
+              <div class="kpi-hint" id="kpi-ammo-sub">Ortalama mühimmat: —</div>
+            </div>
+          </div>
+
+          <!-- Mimari Akış Şeridi -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Sistem Akış Durumu</h2>
+              <span class="muted">Modüller arası canlı bağlantı özeti</span>
+            </div>
+            <div class="pipeline-strip" id="pipeline-strip"></div>
+          </div>
+
+          <!-- Servisler Grid -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Servisler ve Modüller</h2>
+              <span class="muted">Yeni servis eklemek için <code>gelistirici-paneli/config.py</code></span>
+            </div>
+            <div class="services-grid" id="services-grid"></div>
+          </div>
+        </section>
+
+        <!-- 2. FİLO & DEPOLAR -->
+        <section class="view" id="view-fleet">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Araç Durum Tablosu</h2>
+              <div class="filter-group" id="fleet-filters">
+                <button class="chip active" data-filter="all">Tümü</button>
+                <button class="chip" data-filter="critical">Kritik</button>
+                <button class="chip" data-filter="Tank">Tank</button>
+                <button class="chip" data-filter="Zırhlı">Zırhlı</button>
+                <button class="chip" data-filter="Keşif">Keşif</button>
+                <button class="chip" data-filter="Lojistik">Lojistik</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Araç</th>
+                    <th>Tip</th>
+                    <th>Yakıt (L)</th>
+                    <th>Tüketim</th>
+                    <th>Kalan Süre</th>
+                    <th>Mühimmat</th>
+                    <th>Durum</th>
+                  </tr>
+                </thead>
+                <tbody id="vehicles-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Depo Stokları</h2>
+              <span class="muted"><code>vehicles.db</code> (salt-okunur)</span>
+            </div>
+            <div class="depots-grid" id="depots-grid"></div>
+          </div>
+        </section>
+
+        <!-- 3. CANLI LOGLAR -->
+        <section class="view" id="view-logs">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Servis Log İzleyici</h2>
+              <div class="log-controls">
+                <select id="log-service-select" class="select"></select>
+                <button class="btn btn-secondary" id="refresh-logs-btn">Logları Yenile</button>
+              </div>
+            </div>
+            <pre class="log-terminal" id="log-terminal">Bir yönetilebilir servis seçin veya başlatın...</pre>
+          </div>
+        </section>
+
+        <!-- 4. MODÜL MİMARİSİ -->
+        <section class="view" id="view-modules">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>SAVDES Modüler Mimari Haritası</h2>
+              <span class="muted">Geliştirmeye açık bileşen yapısı</span>
+            </div>
+            <div class="modules-grid">
+              <div class="module-card">
+                <div class="module-head">
+                  <code>speech-to-sql/</code>
+                  <span class="badge badge-ok">Aktif</span>
+                </div>
+                <p>Sesli ve yazılı Türkçe sorguları yerel <code>qwen3:8b</code> modeli ile SQLite sorgularına çevirir, özetler ve seslendirir.</p>
+              </div>
+              <div class="module-card">
+                <div class="module-head">
+                  <code>Kafka/</code>
+                  <span class="badge badge-ok">Aktif (Demo)</span>
+                </div>
+                <p>Docker üzerindeki Apache Kafka broker ile araç telemetrisi için asenkron Producer/Consumer olay akışı sağlar.</p>
+              </div>
+              <div class="module-card">
+                <div class="module-head">
+                  <code>komuta-ekrani/</code>
+                  <span class="badge badge-ok">Aktif (Son Kullanıcı)</span>
+                </div>
+                <p>Komutanlar için canlı saha haritası, otomatik ikmal karar kartları, Kafka olay akışı ve sesli AI ekranı (<code>:5080</code>).</p>
+              </div>
+              <div class="module-card">
+                <div class="module-head">
+                  <code>gelistirici-paneli/</code>
+                  <span class="badge badge-ok">Aktif (Geliştirici)</span>
+                </div>
+                <p>Geliştiriciler için servis sağlığı, başlat/durdur, filo veritabanı görünümü ve canlı terminal log arayüzü (<code>:5055</code>).</p>
+              </div>
+              <div class="module-card">
+                <div class="module-head">
+                  <code>simulator/</code>
+                  <span class="badge badge-plan">Geliştirilecek</span>
+                </div>
+                <p>10 araçlık GPS hareketi, yakıt/mühimmat tüketimi ve ikmal senaryolarını Kafka'ya akıtacak tam simülatör.</p>
+              </div>
+              <div class="module-card">
+                <div class="module-head">
+                  <code>odoo/</code>
+                  <span class="badge badge-plan">Geliştirilecek</span>
+                </div>
+                <p>Kritik stok ve bakım olaylarını Kafka üzerinden alıp otomatik lojistik/ikmal kaydı oluşturacak ERP modülü.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bildirim (Toast) -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
