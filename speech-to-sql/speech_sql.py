@@ -3,10 +3,10 @@ Speech-to-SQL Pipeline  —  Araç Takip Sistemi
 ==============================================
 Akış:
   🎤 Ses  →  STT (faster-whisper)
-         →  Text-to-SQL (Ollama qwen2.5-coder)
+         →  Text-to-SQL (Ollama qwen3:8b, think=False)
          →  SQL Doğrulama
          →  SQLite (salt-okunur)
-         →  Özetleme (Ollama qwen2.5)
+         →  Özetleme (Ollama qwen3:8b, think=False)
          →  TTS (edge-tts)  →  🔊 Ses
 
 Çalıştır (metin modunda):
@@ -34,8 +34,8 @@ _AUDIO_AVAILABLE = False
 # ─── Ayarlar ─────────────────────────────────────────────────────────────────
 BASE_DIR         = os.path.dirname(os.path.abspath(__file__))
 DB_PATH          = os.path.join(BASE_DIR, "vehicles.db")
-CODER_MODEL      = "qwen2.5-coder:7b"  # Text-to-SQL (Ollama)
-SUMMARY_MODEL    = "qwen2.5-coder:7b"  # Özetleme (Ollama)
+CODER_MODEL      = "qwen3:8b"          # Text-to-SQL (Ollama, think=False)
+SUMMARY_MODEL    = "qwen3:8b"          # Özetleme (Ollama, think=False)
 TTS_VOICE        = "tr-TR-EmelNeural"  # edge-tts Türkçe sesi
 RECORD_SECONDS   = 6                 # Mikrofon kayıt süresi
 SAMPLE_RATE      = 16000
