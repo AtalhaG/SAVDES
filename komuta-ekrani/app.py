@@ -91,7 +91,7 @@ def favicon():
 
 @app.route("/api/state")
 def api_state():
-    snap = tactical_engine.get_snapshot()
+    snap = tactical_engine.get_snapshot(live_overrides=live_feed.get_live_overrides())
     feed = live_feed.get_feed()
     return jsonify({
         **snap,
@@ -104,14 +104,32 @@ def api_decision_action(decision_id: str, action: str):
     if action not in ("approve", "reject", "pending"):
         return jsonify({"ok": False, "error": "Geçersiz işlem"}), 400
 
+    # Onay veya geri alma öncesi bekleyen Kafka güncellemelerini DB'ye işle
+    if action in ("approve", "pending"):
+        live_feed.flush_to_db()
+
     status_map = {"approve": "approved", "reject": "rejected", "pending": "pending"}
-    rec = tactical_engine.set_decision(decision_id, status_map[action])
+    rec = tactical_engine.set_decision(
+        decision_id,
+        status_map[action],
+        live_overrides=live_feed.get_live_overrides(),
+    )
     if not rec:
         return jsonify({"ok": False, "error": "Öneri bulunamadı"}), 404
 
+    if "new_fuel_l" in rec or "new_ammo_pct" in rec:
+        live_feed.sync_vehicle_after_resupply(
+            rec["vehicle_name"],
+            fuel_l=rec.get("new_fuel_l"),
+            ammo_pct=rec.get("new_ammo_pct"),
+        )
+
     if action == "approve":
+        unit_short = "L" if rec["resource"] == "yakıt" else "adet"
+        kalan = rec.get("new_depot_stock")
+        kalan_txt = f" · {rec['depot_short']} kalan: {int(kalan):,}".replace(",", ".") + f" {unit_short}" if kalan is not None else ""
         live_feed.push_event(
-            f"Komutan onayı: {rec['vehicle_name']} → {rec['depot_short']} ({rec['amount_text']})",
+            f"İkmal onaylandı: {rec['vehicle_name']} ← {rec['depot_short']} ({rec['amount_text']}{kalan_txt})",
             level="ok",
             source="komuta",
         )
@@ -119,6 +137,12 @@ def api_decision_action(decision_id: str, action: str):
         live_feed.push_event(
             f"Öneri reddedildi: {rec['vehicle_name']} → {rec['depot_short']}",
             level="warn",
+            source="komuta",
+        )
+    elif action == "pending" and rec.get("reverted"):
+        live_feed.push_event(
+            f"İkmal geri alındı: {rec['vehicle_name']} / {rec['depot_short']} stoğu iade edildi",
+            level="info",
             source="komuta",
         )
 
@@ -153,6 +177,8 @@ def api_ask():
             audio_ready=False,
         )
         try:
+            # Bekleyen canlı Kafka güncellemelerini sorgudan hemen önce DB'ye yaz
+            live_feed.flush_to_db()
             result = pipeline.run_pipeline(question, speak=False)
         except Exception as e:
             result = {

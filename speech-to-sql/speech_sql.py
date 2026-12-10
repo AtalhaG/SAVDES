@@ -107,7 +107,8 @@ KURALLAR:
   9. "En az / en çok N" sorgularında: ORDER BY ... ASC/DESC LIMIT N kalıbını kullan.
  10. Mesafe için sadece dist_km(lat1, lon1, lat2, lon2) kullan.
  11. Şema dışındaki veya veritabanıyla cevaplanamayacak sorularda: SELECT 'Bu soru veritabanıyla cevaplanamaz' AS mesaj; üret.
- 12. depot_inventory tablosunda miktar sadece 'quantity' sütunundadır; 'unit' metinsel birimdir ('litre', 'adet'), asla miktar ile birimi çarpma (örn: SUM(quantity) kullan)."""
+ 12. depot_inventory tablosunda miktar sadece 'quantity' sütunundadır; 'unit' metinsel birimdir ('litre', 'adet'), asla miktar ile birimi çarpma (örn: SUM(quantity) kullan).
+ 13. SQL yazım sırasına KESİNLİKLE uy: SELECT ... FROM ... JOIN/CROSS JOIN ... WHERE ... GROUP BY ... ORDER BY ... LIMIT ... (WHERE asla ORDER BY veya LIMIT'ten sonra gelmez!). JOIN/CROSS JOIN varsa tüm sütunlarda tablo takma adı kullan (v.name, v.lat, v.lon, dep.name, dep.lat, dep.lon)."""
 
 DB_SCHEMA = load_db_schema()
 
@@ -143,6 +144,23 @@ FEW_SHOT = """
       SELECT d.name, di.quantity, di.unit
         FROM depot_inventory di JOIN depots d ON di.depot_id = d.id
        WHERE di.resource = 'mühimmat';
+
+  Araç-005'in durumu nedir ve en yakın deposu hangisidir →
+      SELECT v.name, v.type, v.fuel_l, v.ammo_pct, v.hours_left,
+             dep.name AS en_yakin_depo, dist_km(v.lat, v.lon, dep.lat, dep.lon) AS mesafe_km
+        FROM vehicle_status v
+       CROSS JOIN depots dep
+       WHERE v.name = 'Araç-005'
+       ORDER BY mesafe_km ASC
+       LIMIT 1;
+
+  Depo-A (Merkez) deposuna en yakın araç hangisidir →
+      SELECT v.name, v.type, dist_km(v.lat, v.lon, dep.lat, dep.lon) AS mesafe_km
+        FROM vehicle_status v
+       CROSS JOIN depots dep
+       WHERE dep.name = 'Depo-A (Merkez)'
+       ORDER BY mesafe_km ASC
+       LIMIT 1;
 
   Her araca en yakın depo →
       WITH ranked AS (
@@ -318,7 +336,7 @@ def run_query(sql: str) -> tuple[list, list]:
     Hata olursa sqlite3.OperationalError fırlatır.
     """
     uri = f"file:{DB_PATH}?mode=ro"
-    con = sqlite3.connect(uri, uri=True)
+    con = sqlite3.connect(uri, uri=True, timeout=5.0)
     con.create_function("dist_km", 4, haversine_km)
     con.row_factory = sqlite3.Row
     try:
@@ -505,8 +523,8 @@ def run_pipeline(question: str, speak: bool = False) -> dict:
             cols, rows = run_query(sql)
             break
         except sqlite3.OperationalError as e:
-            error_hint = str(e)
-            print(f"⚠️  SQL hatası (deneme {attempt+1}): {error_hint}")
+            error_hint = f"{e} | Hatalı SQL: {sql} (WHERE daima ORDER BY/LIMIT'ten önce gelir ve JOIN'de v./dep. öneki kullan)"
+            print(f"⚠️  SQL hatası (deneme {attempt+1}): {e}")
             if attempt == 1:
                 msg = f"Sorgu çalıştırılamadı: {error_hint}"
                 if speak:

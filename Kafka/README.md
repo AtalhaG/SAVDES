@@ -1,6 +1,6 @@
 # Kafka — Canlı Araç Telemetri Akışı (Producer & Consumer)
 
-SAVDES projesinde araçlardan gelen canlı telemetri verilerinin (yakıt seviyesi vb.) **Apache Kafka** üzerinden nasıl üretildiğini, saklandığını ve birden fazla bağımsız servis tarafından kayıpsız biçimde nasıl tüketildiğini gösteren modüldür.
+SAVDES projesinde araçlardan gelen canlı telemetri verilerinin (yakıt, mühimmat, GPS konumu) **Apache Kafka** üzerinden nasıl üretildiğini, saklandığını ve hem **Komuta Ekranı** hem de bağımsız tüketici servisleri tarafından kayıpsız biçimde nasıl işlendiğini sağlayan modüldür.
 
 ---
 
@@ -8,33 +8,35 @@ SAVDES projesinde araçlardan gelen canlı telemetri verilerinin (yakıt seviyes
 
 ```mermaid
 flowchart LR
-    P[demo_producer.py<br/>Araç Simülatörü] -->|JSON + key=arac<br/>localhost:9092| K[(Docker: Kafka Broker<br/>Topic: demo.yakit)]
-    K -->|group.id: grup-a| C1[demo_consumer.py<br/>Grup A: İzleme / Uyarı]
-    K -->|group.id: grup-b| C2[demo_consumer.py<br/>Grup B: Bağımsız Tüketici]
+    P[demo_producer.py<br/>10 Araçlık Simülatör] -->|JSON + key=arac<br/>localhost:9092| K[(Docker: Kafka Broker<br/>Topic: demo.yakit)]
+    K -->|group.id: savdes-komuta-ekrani| UI[komuta-ekrani/<br/>Canlı Harita + 10s WAL DB Yazıcı]
+    K -->|group.id: grup-a| C1[demo_consumer.py<br/>Terminal İzleme / --write-db]
 ```
 
 ### Neden Bu Mimari?
 * **Docker (Kafka Broker):** Kurulum karmaşası olmadan izole bir Kafka sunucusunu `localhost:9092` üzerinde ayağa kaldırır; mesajları diskte sıralı saklar.
 * **Simülatör Rolündeki Producer:** `demo_producer.py` fiziksel araç sensörlerini taklit eder. Yarın yerine gerçek GPS/yakıt sensörleri bağlansa bile tüketici (Consumer) tarafında kod değişikliği gerekmez.
-* **Kayıpsız & Çoklu Tüketim:** Bir tüketici servis kapansa bile veriler Kafka'da bekler; açıldığında kaldığı `offset`'ten devam eder. Aynı veri akışı farklı tüketici grupları (ör. veritabanı yazıcı, alarm servisi, Odoo entegrasyonu) tarafından birbirini etkilemeden okunabilir.
+* **Kayıpsız & Çoklu Tüketim:** Bir tüketici servis kapansa bile veriler Kafka'da bekler; açıldığında kaldığı `offset`'ten devam eder. Aynı veri akışı farklı tüketici grupları (Komuta Ekranı, terminal izleyicisi, ileride Odoo entegrasyonu) tarafından birbirini etkilemeden okunabilir.
 
 ---
 
 ## Dosyalar
 
-### 1. `demo_producer.py` (Sürekli Veri Üretici / Simülatör)
-* `Arac-1`, `Arac-2`, `Arac-3` için `100.0 L` başlangıç yakıtıyla belirlenen aralıklarla (varsayılan **15 sn**, `--interval 30` ile değiştirilebilir) rastgele `2–8 L` tüketim simüle eder ve siz durdurana kadar (`Ctrl+C` veya Geliştirici Paneli → **Durdur**) kesintisiz çalışır.
-* Yakıt `10 L` altına düştüğünde gerçekçi sürekli akış için otomatik ikmal (`100.0 L`, `"ikmal": true`) yapılır.
-* Her mesajı `demo.yakit` topic'ine JSON formatında gönderir:
+### 1. `demo_producer.py` (Sürekli 10 Araçlık Telemetri Simülatörü)
+* Başlangıçta `speech-to-sql/vehicles.db`'deki gerçek **10 aracı (`Araç-001` … `Araç-010`)** yükler.
+* Belirlenen aralıklarla (varsayılan **15 sn**, `--interval 30` ile değiştirilebilir) yakıt tüketimi, mühimmat kullanımı ve operasyon bölgesinde devriye GPS hareketi (`lat`, `lon`) üreterek siz durdurana kadar (`Ctrl+C` veya Geliştirici Paneli → **Durdur**) kesintisiz çalışır.
+* **Komutan İkmali Senkronu:** Her tur başında `vehicles.db`'yi kontrol eder; komutan Komuta Ekranı'ndan bir araca ikmal onayladıysa yeni dolu seviyeyi otomatik algılar ve oradan tüketmeye devam eder. *(Producer tek başına depo stoğundan düşüm yapmaz.)*
+* Her mesajı `demo.yakit` topic'ine UTF-8 JSON formatında gönderir:
   ```json
-  {"arac": "Arac-1", "yakit_l": 94.3, "tur": 1, "ikmal": false, "ts": "14:30:00"}
+  {"arac": "Araç-003", "yakit_l": 24.5, "muhimmat_pct": 15.0, "lat": 39.9112, "lon": 32.8315, "tur": 1, "ikmal": false, "ts": "14:30:00"}
   ```
-* **`key=ad`:** Aynı araca ait mesajların her zaman aynı **partition**'a düşmesini (sıra garantisi) sağlar.
+* **`key=arac`:** Aynı araca ait mesajların her zaman aynı **partition**'a düşmesini (sıra garantisi) sağlar.
 * **`SIGINT` / `SIGTERM` + `flush()`:** Durdurma komutu geldiğinde parçalı uyku anında sonlanır ve `flush()` ile kuyrukta bekleyen mesajlar kaybolmadan kapanır.
 
 ### 2. `demo_consumer.py` (Sürekli Veri Tüketici)
 * `demo.yakit` topic'ine abone olur ve siz durdurana kadar `poll(1.0)` ile bloke bekleyerek minimum CPU kullanımıyla mesajları çeker.
 * **`auto.offset.reset: "earliest"`:** İlk kez bağlanan bir grup tüm geçmiş mesajları en baştan (`offset=0`) okur; daha önce okuyan bir grup ise kaldığı offset'ten devam eder.
+* **İsteğe Bağlı DB Yazımı (`--write-db`):** Komuta Ekranı kapalıyken de gelen verileri düzenli aralıklarla (`--flush-sec 10`) `vehicles.db`'ye WAL modunda yazabilir.
 * **Uyarı & İkmal Takibi:** `yakit_l < 30.0` olduğunda `<-- DUSUK YAKIT`, ikmal yapıldığında `<-- IKMAL YAPILDI` etiketi basar.
 * **`SIGINT` / `SIGTERM` + `consumer.close()`:** Hem `Ctrl+C` hem de Geliştirici Paneli üzerinden durdurulduğunda grubu düzgün kapatır ve son işlenen offset'i Kafka'ya kaydeder.
 
@@ -60,44 +62,16 @@ flowchart LR
 
 ### Komutlar
 
-**1. Terminal — Consumer başlat:**
-```bash
-source .venv/bin/activate
-python Kafka/demo_consumer.py grup-a
-```
-
-**2. Terminal — Producer başlat (varsayılan 15 sn aralıkla sürekli; isteğe bağlı `--interval 30` veya `--turns 10`):**
+**1. Terminal — Producer başlat (varsayılan 15 sn aralıkla sürekli; isteğe bağlı `--interval 30` veya `--turns 10`):**
 ```bash
 source .venv/bin/activate
 python Kafka/demo_producer.py --interval 15
-# Daha düşük yük için 30 sn aralıkla:
-python Kafka/demo_producer.py --interval 30
 ```
 
-**Farklı bir tüketici grubuyla tüm geçmişi baştan okumak için:**
+**2. Terminal — Bağımsız Consumer başlat (isteğe bağlı `--write-db` ile DB yazımı açılabilir):**
 ```bash
-python Kafka/demo_consumer.py grup-b
+source .venv/bin/activate
+python Kafka/demo_consumer.py grup-a
+# Komuta ekranı kapalıyken DB'ye de yazmak için:
+python Kafka/demo_consumer.py grup-b --write-db
 ```
-
----
-
-## Çıktıları Okuma
-
-**Producer çıktısı:**
-```text
-Tur 1
-  -> Arac-1  partition=0  offset=0
-  -> Arac-2  partition=0  offset=1
-  -> Arac-3  partition=0  offset=2
-```
-* `-> Arac-1 partition=0 offset=0`: Kafka'nın mesajı sağlam teslim alıp `partition=0`, `offset=0` adresine yazdığının onayıdır. *(Asenkron çalışma nedeniyle onaylar bir sonraki turun altında görünebilir, normaldir.)*
-
-**Consumer çıktısı:**
-```text
-[grup-a] dinleniyor... (Ctrl+C ile cik)
-[grup-a] partition=0 offset=0 Arac-1: 95.4 L
-...
-[grup-a] partition=0 offset=36 Arac-1: 27.8 L   <-- DUSUK YAKIT
-```
-* Producer ve Consumer'daki `partition` + `offset` değerlerinin eşleşmesi, mesajların eksiksiz ve sıralı aktığını gösterir.
-* Aynı grupla (`grup-a`) yeniden başlatıldığında eski mesajların tekrar basılmaması normaldir; Kafka grubun en son okuduğu offset'i hatırlar.

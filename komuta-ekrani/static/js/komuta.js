@@ -51,8 +51,9 @@ function renderHeaderAndTicker(data) {
   }
 
   const ago = feed.seconds_ago;
-  document.getElementById("header-last-data").textContent =
-    ago < 60 ? `Son veri: ${ago} sn önce` : `Son veri: ${Math.floor(ago / 60)} dk önce`;
+  const agoTxt = ago < 60 ? `Son veri: ${ago} sn önce` : `Son veri: ${Math.floor(ago / 60)} dk önce`;
+  const dbTxt = feed.db_sync_at ? ` · DB: ${feed.db_sync_at}` : "";
+  document.getElementById("header-last-data").textContent = agoTxt + dbTxt;
 
   // Olay şeridi
   const ticker = document.getElementById("ticker-items");
@@ -532,6 +533,6 @@ document.getElementById("voice-toggle-btn").addEventListener("click", (e) => {
   e.target.textContent = state.voiceEnabled ? "Ses: Açık" : "Ses: Kapalı";
 });
 
-// İlk yükleme + 5 saniyelik hafif güncelleme
+// İlk yükleme + 3 saniyelik hafif canlı güncelleme
 fetchState();
-setInterval(fetchState, 5000);
+setInterval(fetchState, 3000);

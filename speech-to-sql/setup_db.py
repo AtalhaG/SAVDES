@@ -12,6 +12,7 @@ def build():
         os.remove(DB_PATH)
 
     con = sqlite3.connect(DB_PATH)
+    con.execute("PRAGMA journal_mode=WAL;")
     cur = con.cursor()
 
     cur.executescript("""

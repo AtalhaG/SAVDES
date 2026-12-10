@@ -46,7 +46,7 @@ class TacticalEngine:
 
     def __init__(self):
         self._lock = threading.Lock()
-        # decision_id -> {"status": "approved"|"rejected", "at": "HH:MM:SS"}
+        # decision_id -> {"status": "approved"|"rejected", "at": "HH:MM:SS", ...}
         self._decision_states: dict[str, dict] = {}
 
     def _read_db(self) -> tuple[list[dict], list[dict]]:
@@ -54,7 +54,7 @@ class TacticalEngine:
             return [], []
 
         uri = f"file:{VEHICLES_DB}?mode=ro"
-        con = sqlite3.connect(uri, uri=True)
+        con = sqlite3.connect(uri, uri=True, timeout=5.0)
         con.row_factory = sqlite3.Row
         try:
             vehicles = [
@@ -119,78 +119,103 @@ class TacticalEngine:
         return vehicles, depots
 
     def _build_recommendations(self, vehicles: list[dict], depots: list[dict]) -> list[dict]:
-        """Kritik araçlar için mesafe ve depo stoğuna dayalı ikmal önerileri üretir."""
+        """
+        Kritik araçlar için orantılı stok eşiği ve depo yük dengeleme ile
+        ikmal önerileri üretir.
+        """
         if not depots:
             return []
 
-        recs = []
+        # Kritik araçları aciliyet sırasına göre hazırla (en acil önce en iyi depoyu seçer)
+        candidates = []
         for v in vehicles:
             if v["is_critical"] != 1:
                 continue
-
             needs_fuel = v["hours_left"] < 2.0
             needs_ammo = v["ammo_pct"] < 20.0
-
-            # Önce yakıt kritikse yakıt önerisi, değilse mühimmat önerisi
             if needs_fuel:
+                candidates.append((v["minutes_left"], "fuel", v))
+            elif needs_ammo:
+                candidates.append((300 + int(v["ammo_pct"]), "ammo", v))
+
+        candidates.sort(key=lambda item: (item[0], item[2]["id"]))
+
+        # Depo bazlı canlı yük ve kalan stok takibi
+        depot_load: dict[int, int] = {d["id"]: 0 for d in depots}
+        rem_fuel: dict[int, float] = {d["id"]: float(d["fuel_l"]) for d in depots}
+        rem_ammo: dict[int, float] = {d["id"]: float(d["ammo_qty"]) for d in depots}
+
+        # Yoğunluk cezası: bir depoda bekleyen her ek araç için +2.8 km eşdeğer maliyet
+        CONGESTION_PENALTY_KM = 2.8
+
+        recs = []
+        for urgency_score, kind, v in candidates:
+            if kind == "fuel":
                 resource = "yakıt"
                 amount = int(round(max(60, v["consumption_lph"] * 4)))
                 unit = "L yakıt"
-                min_stock_threshold = max(amount * 2, 1500)
-
-                ranked = sorted(
-                    depots,
-                    key=lambda d: haversine_km(v["lat"], v["lon"], d["lat"], d["lon"]),
-                )
-                chosen = next((d for d in ranked if d["fuel_l"] >= min_stock_threshold), ranked[0])
-                dist = haversine_km(v["lat"], v["lon"], chosen["lat"], chosen["lon"])
-
-                if chosen["id"] == ranked[0]["id"]:
-                    reason = f"en yakın depo, stok yeterli ({_fmt_tr_num(chosen['fuel_l'])} L)"
-                else:
-                    skipped = ranked[0]
-                    reason = (
-                        f"{skipped['short_name']} stok düşük ({_fmt_tr_num(skipped['fuel_l'])} L), "
-                        f"{chosen['short_name']} yeterli ({_fmt_tr_num(chosen['fuel_l'])} L)"
-                    )
-
+                stock_unit = "L"
+                min_stock = amount * 2  # Orantılı güvenlik payı (ihtiyaç x 2)
+                stock_map = rem_fuel
                 mins = v["minutes_left"]
-                urgency_score = mins  # düşük = daha acil
                 urgency_label = f"{mins} dk"
                 urgency_level = "critical" if mins <= 95 else "warn"
-                dec_id = f"fuel-{v['id']}-{chosen['id']}"
-
-            elif needs_ammo:
+                dec_id = f"fuel-{v['id']}"
+            else:
                 resource = "mühimmat"
                 amount = int(round(max(30, (100 - v["ammo_pct"]) * 0.5)))
                 unit = "adet mühimmat"
-                min_stock_threshold = 500
-
-                ranked = sorted(
-                    depots,
-                    key=lambda d: haversine_km(v["lat"], v["lon"], d["lat"], d["lon"]),
-                )
-                chosen = next((d for d in ranked if d["ammo_qty"] >= min_stock_threshold), ranked[0])
-                dist = haversine_km(v["lat"], v["lon"], chosen["lat"], chosen["lon"])
-
-                if chosen["id"] == ranked[0]["id"]:
-                    reason = f"en yakın depo, mühimmat stoğu yeterli ({_fmt_tr_num(chosen['ammo_qty'])} adet)"
-                else:
-                    skipped = ranked[0]
-                    reason = (
-                        f"{skipped['short_name']} mühimmatı düşük ({_fmt_tr_num(skipped['ammo_qty'])} adet), "
-                        f"{chosen['short_name']} yeterli"
-                    )
-
-                urgency_score = 300 + int(v["ammo_pct"])
+                stock_unit = "adet"
+                min_stock = amount * 2  # Orantılı güvenlik payı (ihtiyaç x 2)
+                stock_map = rem_ammo
                 urgency_label = f"Mühimmat %{int(v['ammo_pct'])}"
                 urgency_level = "warn"
-                dec_id = f"ammo-{v['id']}-{chosen['id']}"
-            else:
-                continue
+                dec_id = f"ammo-{v['id']}"
 
             with self._lock:
                 saved = self._decision_states.get(dec_id)
+            status = saved["status"] if saved else "pending"
+
+            # Mesafeye göre sıralı depolar
+            ranked = sorted(
+                depots,
+                key=lambda d: haversine_km(v["lat"], v["lon"], d["lat"], d["lon"]),
+            )
+            closest = ranked[0]
+
+            # Orantılı stok eşiğini karşılayan depolar
+            viable = [d for d in ranked if stock_map[d["id"]] >= min_stock]
+            if not viable:
+                # Hiçbiri 2x eşiği karşılamıyorsa en yüksek stoklu depoya düş
+                viable = [max(ranked, key=lambda d: stock_map[d["id"]])]
+
+            # Mesafe + yoğunluk cezasına göre en uygun depoyu seç
+            chosen = min(
+                viable,
+                key=lambda d: haversine_km(v["lat"], v["lon"], d["lat"], d["lon"])
+                + depot_load[d["id"]] * CONGESTION_PENALTY_KM,
+            )
+            dist = haversine_km(v["lat"], v["lon"], chosen["lat"], chosen["lon"])
+            chosen_stock_txt = f"{_fmt_tr_num(stock_map[chosen['id']])} {stock_unit}"
+
+            if chosen["id"] == closest["id"]:
+                reason = f"en yakın depo, stok yeterli ({chosen_stock_txt})"
+            elif stock_map[closest["id"]] < min_stock:
+                reason = (
+                    f"{closest['short_name']} stok düşük ({_fmt_tr_num(stock_map[closest['id']])} {stock_unit}), "
+                    f"{chosen['short_name']} seçildi ({chosen_stock_txt})"
+                )
+            else:
+                load_n = depot_load[closest["id"]]
+                reason = (
+                    f"{closest['short_name']} yoğun ({load_n} araç), "
+                    f"yük dengeleme için {chosen['short_name']} seçildi ({chosen_stock_txt})"
+                )
+
+            # Reddedilmemişse bu deponun yoğunluğunu ve kalan stoğunu güncelle
+            if status != "rejected":
+                depot_load[chosen["id"]] += 1
+                stock_map[chosen["id"]] = max(0.0, stock_map[chosen["id"]] - amount)
 
             recs.append({
                 "id": dec_id,
@@ -201,6 +226,7 @@ class TacticalEngine:
                 "depot_name": chosen["name"],
                 "depot_short": chosen["short_name"],
                 "resource": resource,
+                "amount": amount,
                 "amount_text": f"{amount} {unit}",
                 "dist_km": dist,
                 "dist_text": f"{_fmt_tr_num(dist)} km",
@@ -208,26 +234,148 @@ class TacticalEngine:
                 "urgency_score": urgency_score,
                 "urgency_label": urgency_label,
                 "urgency_level": urgency_level,
-                "status": saved["status"] if saved else "pending",
+                "status": status,
                 "decided_at": saved["at"] if saved else None,
             })
 
-        recs.sort(key=lambda r: r["urgency_score"])
+        # İkmal sonrası kritik durumdan çıkan onaylı kararları da sağ listede göster (Geri al için)
+        existing_ids = {r["id"] for r in recs}
+        with self._lock:
+            saved_copy = dict(self._decision_states)
+        for dec_id, info in saved_copy.items():
+            if dec_id not in existing_ids and info.get("status") == "approved" and info.get("snapshot"):
+                rec_copy = dict(info["snapshot"])
+                rec_copy["status"] = "approved"
+                rec_copy["decided_at"] = info.get("at")
+                recs.append(rec_copy)
+
         return recs
 
-    def set_decision(self, decision_id: str, status: str) -> dict | None:
+    def _apply_db_resupply(
+        self,
+        vehicle_id: int,
+        depot_id: int,
+        resource: str,
+        delta: float,
+    ) -> tuple[float, float, float, float]:
+        """
+        Atomik SQLite WAL işlemiyle depodan stok düşer ve aracı ikmal eder.
+        delta > 0: Onayla (depodan düş, araca ekle)
+        delta < 0: Geri al (depoya iade et, araçtan düş)
+        Döner: (gercek_transfer, yeni_arac_yakit, yeni_arac_muhimmat, yeni_depo_stok)
+        """
+        now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        con = sqlite3.connect(VEHICLES_DB, timeout=5.0)
+        con.row_factory = sqlite3.Row
+        try:
+            con.execute("PRAGMA journal_mode=WAL;")
+            con.execute("PRAGMA busy_timeout=5000;")
+
+            v_row = con.execute(
+                "SELECT fuel_l, ammo_pct FROM vehicles WHERE id = ?",
+                (vehicle_id,),
+            ).fetchone()
+            d_row = con.execute(
+                "SELECT quantity FROM depot_inventory WHERE depot_id = ? AND resource = ?",
+                (depot_id, resource),
+            ).fetchone()
+            if not v_row or not d_row:
+                raise ValueError("Araç veya depo envanter kaydı bulunamadı.")
+
+            cur_fuel = float(v_row["fuel_l"])
+            cur_ammo = float(v_row["ammo_pct"])
+            cur_depot = float(d_row["quantity"])
+
+            if delta > 0:
+                if resource == "yakıt":
+                    transfer = round(min(delta, cur_depot), 1)
+                    new_fuel = round(cur_fuel + transfer, 1)
+                    new_ammo = cur_ammo
+                else:
+                    max_add = max(0.0, 100.0 - cur_ammo)
+                    transfer = round(min(delta, cur_depot, max_add), 1)
+                    new_fuel = cur_fuel
+                    new_ammo = round(min(100.0, cur_ammo + transfer), 1)
+                new_depot = round(max(0.0, cur_depot - transfer), 1)
+            else:
+                revert = abs(delta)
+                transfer = -round(revert, 1)
+                if resource == "yakıt":
+                    new_fuel = round(max(0.0, cur_fuel - revert), 1)
+                    new_ammo = cur_ammo
+                else:
+                    new_fuel = cur_fuel
+                    new_ammo = round(max(0.0, cur_ammo - revert), 1)
+                new_depot = round(cur_depot + revert, 1)
+
+            con.execute(
+                "UPDATE depot_inventory SET quantity = ? WHERE depot_id = ? AND resource = ?",
+                (new_depot, depot_id, resource),
+            )
+            con.execute(
+                "UPDATE vehicles SET fuel_l = ?, ammo_pct = ?, updated_at = ? WHERE id = ?",
+                (new_fuel, new_ammo, now_iso, vehicle_id),
+            )
+            con.commit()
+            return transfer, new_fuel, new_ammo, new_depot
+        finally:
+            con.close()
+
+    def set_decision(self, decision_id: str, status: str, live_overrides: dict | None = None) -> dict | None:
         vehicles, depots = self._read_db()
+        self._apply_live_overrides(vehicles, depots, live_overrides)
         recs = self._build_recommendations(vehicles, depots)
         target = next((r for r in recs if r["id"] == decision_id), None)
+
+        with self._lock:
+            prev_saved = self._decision_states.get(decision_id)
+
         if not target:
             return None
 
         now = datetime.now().strftime("%H:%M:%S")
-        with self._lock:
-            if status == "pending":
+        prev_status = prev_saved["status"] if prev_saved else "pending"
+
+        # 1) Onayla: Gerçek DB ikmali uygula (depo düşer, araç dolar)
+        if status == "approved" and prev_status != "approved":
+            transfer, new_fuel, new_ammo, new_depot = self._apply_db_resupply(
+                target["vehicle_id"],
+                target["depot_id"],
+                target["resource"],
+                float(target["amount"]),
+            )
+            target["transferred"] = transfer
+            target["new_fuel_l"] = new_fuel
+            target["new_ammo_pct"] = new_ammo
+            target["new_depot_stock"] = new_depot
+            with self._lock:
+                self._decision_states[decision_id] = {
+                    "status": "approved",
+                    "at": now,
+                    "transfer": transfer,
+                    "snapshot": dict(target),
+                }
+
+        # 2) Geri al: Eğer önceden onaylandıysa DB işlemini geri al
+        elif status == "pending":
+            if prev_status == "approved" and prev_saved and prev_saved.get("transfer"):
+                _, new_fuel, new_ammo, new_depot = self._apply_db_resupply(
+                    target["vehicle_id"],
+                    target["depot_id"],
+                    target["resource"],
+                    -float(prev_saved["transfer"]),
+                )
+                target["new_fuel_l"] = new_fuel
+                target["new_ammo_pct"] = new_ammo
+                target["new_depot_stock"] = new_depot
+                target["reverted"] = True
+            with self._lock:
                 self._decision_states.pop(decision_id, None)
-            else:
-                self._decision_states[decision_id] = {"status": status, "at": now}
+
+        # 3) Reddet
+        elif status == "rejected":
+            with self._lock:
+                self._decision_states[decision_id] = {"status": "rejected", "at": now}
 
         target["status"] = status
         target["decided_at"] = now if status != "pending" else None
@@ -237,8 +385,39 @@ class TacticalEngine:
         with self._lock:
             self._decision_states.clear()
 
-    def get_snapshot(self) -> dict:
+    def _apply_live_overrides(self, vehicles: list[dict], depots: list[dict], live_overrides: dict | None):
+        """Bellekteki canlı Kafka güncellemelerini araç listesine anında uygular."""
+        if not live_overrides:
+            return
+        for v in vehicles:
+            ov = live_overrides.get(v["name"])
+            if not ov:
+                continue
+            for col in ("fuel_l", "ammo_pct", "lat", "lon", "updated_at"):
+                if col in ov and ov[col] is not None:
+                    v[col] = ov[col]
+
+            # Türetilmiş metrikleri (hours_left, is_critical, en yakın depo) canlı yeniden hesapla
+            cons = v.get("consumption_lph") or 1.0
+            v["hours_left"] = round(v["fuel_l"] / cons, 2)
+            v["minutes_left"] = int(round(v["hours_left"] * 60))
+            v["is_critical"] = 1 if (v["hours_left"] < 2.0 or v["ammo_pct"] < 20.0) else 0
+
+            nearest = None
+            for d in depots:
+                dist = haversine_km(v["lat"], v["lon"], d["lat"], d["lon"])
+                if nearest is None or dist < nearest["dist_km"]:
+                    nearest = {
+                        "depot_id": d["id"],
+                        "depot_name": d["name"],
+                        "short_name": d["short_name"],
+                        "dist_km": dist,
+                    }
+            v["nearest_depot"] = nearest
+
+    def get_snapshot(self, live_overrides: dict | None = None) -> dict:
         vehicles, depots = self._read_db()
+        self._apply_live_overrides(vehicles, depots, live_overrides)
         recs = self._build_recommendations(vehicles, depots)
 
         total_v = len(vehicles)
