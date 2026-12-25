@@ -75,6 +75,7 @@ def load_db_schema() -> str:
   vehicles(id, name, type, fuel_l, consumption_lph, ammo_pct, lat, lon, updated_at)
   depots(id, name, lat, lon)
   depot_inventory(id, depot_id, resource, quantity, unit)
+  decisions_log(id, vehicle_id, depot_id, resource, amount, actions, reason, created_at)
   vehicle_status(id, name, type, fuel_l, consumption_lph, ammo_pct, lat, lon, updated_at,
                  hours_left,    -- yakıtın yeteceği saat: fuel_l / consumption_lph
                  is_critical)   -- 1 ise hours_left<2 VEYA ammo_pct<20
@@ -86,11 +87,14 @@ SÜTUN ANLAMLARI VE BİRİMLERİ:
   - hours_left: Yakıtın yeteceği saat (kalan hareket süresi)
   - depot_inventory.quantity: Miktar sayısal değeri (örn: 5000, 800)
   - depot_inventory.unit: Metinsel birim adı ('litre', 'adet')
+  - decisions_log.actions: Komutan karar tipi ('approved'=onaylandı, 'rejected'=reddedildi, 'reverted'=geri alındı)
+  - decisions_log.amount: Karar verilen yakıt (litre) veya mühimmat (adet) miktarı
 
 VERİTABANINDAKİ SABİT DEĞERLER (TAM EŞLEŞTİRME YAPIN):
   - vehicles.type: [{types_repr}]
   - depots.name: [{depots_repr}]
   - depot_inventory.resource: [{resources_repr}]
+  - decisions_log.actions: ['approved', 'rejected', 'reverted']
 
 ÖRNEK SATIRLAR (vehicle_status LIMIT 3):
 {sample_rows_str}
@@ -171,6 +175,22 @@ FEW_SHOT = """
          CROSS JOIN depots dep
       )
       SELECT arac, depo, mesafe_km FROM ranked WHERE rn = 1;
+
+  Son verilen 5 karar nedir →
+      SELECT v.name AS arac, d.name AS depo, dl.resource, dl.amount, dl.actions, dl.reason, dl.created_at
+        FROM decisions_log dl
+        JOIN vehicles v ON dl.vehicle_id = v.id
+        JOIN depots d ON dl.depot_id = d.id
+       ORDER BY dl.created_at DESC, dl.id DESC
+       LIMIT 5;
+
+  Onaylanan ikmaller hangileri →
+      SELECT v.name AS arac, d.name AS depo, dl.resource, dl.amount, dl.created_at
+        FROM decisions_log dl
+        JOIN vehicles v ON dl.vehicle_id = v.id
+        JOIN depots d ON dl.depot_id = d.id
+       WHERE dl.actions = 'approved'
+       ORDER BY dl.created_at DESC, dl.id DESC;
 
   Bugün hava nasıl →
       SELECT 'Bu soru veritabanıyla cevaplanamaz' AS mesaj;

@@ -1,4 +1,6 @@
-# Kafka — Canlı Araç Telemetri Akışı (Producer & Consumer)
+# Kafka — Canlı Araç Telemetri Akışı (Demo Producer & Consumer)
+
+> **Demo / Prototip Notu:** Bu klasördeki `demo_producer.py` ve `demo_consumer.py` betikleri, olay güdümlü akış mimarisini doğrulamak için hazırlanmış **10 araçlık Faz 1 demo** bileşenleridir. Projenin ana hedefi olan **ani/yüksek hacimli (burst) veri akışında veritabanını yormadan ve veri kaybı olmadan kayıt/entegrasyon** (çoklu partition, backpressure, yüksek hızlı toplu yazım, DLQ ve ölçekli depolama) bir sonraki geliştirme fazında bu çekirdek üzerine inşa edilecektir.
 
 SAVDES projesinde araçlardan gelen canlı telemetri verilerinin (yakıt, mühimmat, GPS konumu) **Apache Kafka** üzerinden nasıl üretildiğini, saklandığını ve hem **Komuta Ekranı** hem de bağımsız tüketici servisleri tarafından kayıpsız biçimde nasıl işlendiğini sağlayan modüldür.
 

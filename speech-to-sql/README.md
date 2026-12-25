@@ -1,4 +1,6 @@
-# TACS — Taktik Araç Komuta Sistemi (Speech-to-SQL)
+# SAVDES — Yerel Speech-to-SQL Motoru (Demo)
+
+> **Demo / Prototip Notu:** Bu modül, SAVDES'in **Faz 1 çalışan demo** sürümündeki yerel Text-to-SQL ve sesli sorgulama çekirdeğidir. Şu an prototip amaçlı olarak SQLite (`vehicles.db`) ve tarayıcı Web Speech API / `edge-tts` ile çalışmaktadır; sonraki fazda tam çevrimdışı yerel ses hattı (`faster-whisper` + `Piper TTS`) ve ölçekli veri katmanına entegrasyon planlanmaktadır.
 
 Doğal dilde (sesli veya yazılı) sorulan Türkçe taktik/lojistik soruları yerel yapay zeka ile SQL sorgusuna çeviren, salt-okunur veritabanında çalıştıran ve sonucu hem görsel tablo hem de doğal Türkçe seslendirme ile sunan sistem.
 
@@ -21,7 +23,7 @@ flowchart LR
 
 ### Adım Adım Akış
 1. **Girdi (STT / Metin):** Web arayüzü tarayıcının **Web Speech API**'si ile (CLI ses modunda ise `faster-whisper` ile) konuşmayı Türkçe metne çevirir.
-2. **Dinamik Prompt & Text-to-SQL:** `speech_sql.py`, başlangıçta veritabanındaki sabit değerleri (`vehicles.type`, `depots.name`, `depot_inventory.resource`) ve örnek satırları okuyup şemaya gömer. `qwen3:8b` modeli `think=False` ve `temperature=0` ile hızlı ve deterministik SQL üretir.
+2. **Dinamik Prompt & Text-to-SQL:** `speech_sql.py`, başlangıçta veritabanındaki sabit değerleri (`vehicles.type`, `depots.name`, `depot_inventory.resource`, `decisions_log.actions`) ve örnek satırları okuyup şemaya gömer. `qwen3:8b` modeli `think=False` ve `temperature=0` ile hızlı ve deterministik SQL üretir.
 3. **Güvenlik Katmanı & Çalıştırma:** Üretilen sorgunun yalnızca `SELECT` / `WITH` olduğu doğrulanır (`DROP`, `DELETE`, `UPDATE` vb. engellenir) ve SQLite üzerinde **salt-okunur (`mode=ro`)** çalıştırılır. SQL hatası oluşursa hata mesajı modele geri beslenerek **1 kez otomatik düzeltme (retry)** yapılır.
 4. **Özetleme & Seslendirme:** Dönen satırlar kısa Türkçe özete dönüştürülür ve **Edge Neural TTS** ile MP3 olarak sentezlenip arayüzde çalınır.
 
@@ -50,7 +52,7 @@ speech-to-sql/
 ├── speech_sql.py     # Ana pipeline: dinamik şema, Text-to-SQL, SQL guard, dist_km, özetleme, TTS
 ├── ui.html           # Taktik HUD arayüzü, Web Speech API ve ses oynatıcı
 ├── setup_db.py       # Örnek araç/depo veritabanını (vehicles.db) oluşturan script
-├── vehicles.db       # SQLite veritabanı (vehicles, depots, depot_inventory, vehicle_status)
+├── vehicles.db       # SQLite veritabanı (vehicles, depots, depot_inventory, decisions_log, vehicle_status)
 ├── requirements.txt  # Python bağımlılıkları
 └── test/
     ├── eval_sql.py          # Kapsamlı doğruluk ve model karşılaştırma aracı

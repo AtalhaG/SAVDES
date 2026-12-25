@@ -18,8 +18,10 @@ def build():
     cur.executescript("""
 DROP VIEW  IF EXISTS vehicle_status;
 DROP TABLE IF EXISTS depot_inventory;
+DROP TABLE IF EXISTS decisions_log;
 DROP TABLE IF EXISTS depots;
 DROP TABLE IF EXISTS vehicles;
+
 
 CREATE TABLE vehicles (
   id INTEGER PRIMARY KEY,
@@ -46,6 +48,17 @@ CREATE TABLE depot_inventory (
   resource TEXT,
   quantity REAL,
   unit TEXT
+);
+
+CREATE TABLE decisions_log(
+  id INTEGER PRIMARY KEY,
+  vehicle_id INTEGER REFERENCES vehicles(id),
+  depot_id INTEGER REFERENCES depots(id),
+  resource TEXT,
+  amount REAL,
+  actions TEXT NOT NULL,
+  reason TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 INSERT INTO vehicles (name,type,fuel_l,consumption_lph,ammo_pct,lat,lon,updated_at) VALUES

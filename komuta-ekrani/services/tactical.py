@@ -321,6 +321,32 @@ class TacticalEngine:
         finally:
             con.close()
 
+    def _log_decision (self,vehicle_id:int,depot_id:int,resource:str,amount:float,actions:str,reason:str):
+        con = sqlite3.connect(VEHICLES_DB, timeout=5.0)
+        now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            con.execute("PRAGMA journal_mode=WAL;")
+            con.execute("PRAGMA busy_timeout=5000;")
+            con.execute("""
+                CREATE TABLE IF NOT EXISTS decisions_log (
+                    id INTEGER PRIMARY KEY,
+                    vehicle_id INTEGER REFERENCES vehicles(id),
+                    depot_id INTEGER REFERENCES depots(id),
+                    resource TEXT,
+                    amount REAL,
+                    actions TEXT NOT NULL,
+                    reason TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            con.execute(
+                "INSERT INTO decisions_log (vehicle_id,depot_id,resource,amount,actions,reason,created_at) VALUES (?,?,?,?,?,?,?)",
+                (vehicle_id,depot_id,resource,amount,actions,reason,now_iso)
+            )
+            con.commit()
+        finally:
+            con.close()
+
     def set_decision(self, decision_id: str, status: str, live_overrides: dict | None = None) -> dict | None:
         vehicles, depots = self._read_db()
         self._apply_live_overrides(vehicles, depots, live_overrides)
@@ -338,6 +364,7 @@ class TacticalEngine:
 
         # 1) Onayla: Gerçek DB ikmali uygula (depo düşer, araç dolar)
         if status == "approved" and prev_status != "approved":
+            
             transfer, new_fuel, new_ammo, new_depot = self._apply_db_resupply(
                 target["vehicle_id"],
                 target["depot_id"],
@@ -348,6 +375,14 @@ class TacticalEngine:
             target["new_fuel_l"] = new_fuel
             target["new_ammo_pct"] = new_ammo
             target["new_depot_stock"] = new_depot
+            self._log_decision(
+                            vehicle_id=target["vehicle_id"],
+                            depot_id=target["depot_id"],
+                            resource=target["resource"],
+                            amount=transfer,
+                            actions="approved",
+                            reason=target["reason"]
+                        )
             with self._lock:
                 self._decision_states[decision_id] = {
                     "status": "approved",
@@ -369,6 +404,14 @@ class TacticalEngine:
                 target["new_ammo_pct"] = new_ammo
                 target["new_depot_stock"] = new_depot
                 target["reverted"] = True
+                self._log_decision(
+                    vehicle_id=target["vehicle_id"],
+                    depot_id=target["depot_id"],
+                    resource=target["resource"],
+                    amount=float(prev_saved["transfer"]),
+                    actions="reverted",
+                    reason="Geri alındı",
+                )  
             with self._lock:
                 self._decision_states.pop(decision_id, None)
 
@@ -376,7 +419,15 @@ class TacticalEngine:
         elif status == "rejected":
             with self._lock:
                 self._decision_states[decision_id] = {"status": "rejected", "at": now}
-
+            if prev_status != "rejected": 
+                self._log_decision(
+                    vehicle_id=target["vehicle_id"],
+                    depot_id=target["depot_id"],
+                    resource=target["resource"],
+                    amount=float(target["amount"]),
+                    actions="rejected",
+                    reason="Komutan reddetti",
+            )
         target["status"] = status
         target["decided_at"] = now if status != "pending" else None
         return target

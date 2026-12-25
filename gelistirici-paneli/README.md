@@ -1,4 +1,6 @@
-# SAVDES — Geliştirici Paneli (Sistem & Servis Yönetimi)
+# SAVDES — Geliştirici Paneli (Sistem & Servis Yönetimi · Demo)
+
+> **Demo / Prototip Notu:** Bu panel, SAVDES'in **Faz 1 çalışan demo** ortamındaki yerel servisleri yönetmek ve canlı sistem sağlığını izlemek için geliştirilmiş teknik kontrol arayüzüdür.
 
 Geliştiricilerin SAVDES ekosistemindeki tüm bileşenleri (**Komuta Ekranı**, **Speech-to-SQL**, **Ollama**, **Kafka**, **Simülatör**, **Odoo**) tek merkezden izlemesi, yerel Python servislerini başlatıp durdurması, veritabanını tablo halinde görmesi ve canlı servis loglarını takip etmesi için tasarlanmış teknik yönetim panelidir.
 

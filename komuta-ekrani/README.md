@@ -1,4 +1,6 @@
-# SAVDES — Komuta Ekranı (Son Kullanıcı Arayüzü)
+# SAVDES — Komuta Ekranı (Son Kullanıcı Arayüzü · Demo)
+
+> **Demo / Prototip Notu:** Bu arayüz, SAVDES projesinin uçtan uca akışını göstermek için geliştirilmiş **Faz 1 çalışan demo** bileşenidir. Şu an 10 araçlık simüle akış ve SQLite WAL (10 sn periyodik toplu yazım) üzerinde çalışır; sonraki fazda yüksek hacimli/ani veri akışına uygun ölçekli depolama ve akış hattına bağlanacak şekilde tasarlanmıştır.
 
 Komutanların ve saha karar vericilerinin tüm SAVDES bileşenlerini (**SQLite WAL veritabanı**, **Kafka canlı telemetri akışı**, **yük dengelemeli ikmal öneri motoru** ve **Speech-to-SQL sesli asistanı**) tek bir sade, taktik ekrandan yönetmesi için tasarlanmış son kullanıcı arayüzüdür.
 
@@ -44,9 +46,9 @@ komuta-ekrani/
    * **Orantılı Stok Eşiği (`ihtiyaç × 2`):** Sabit eşikler yerine aracın gerçek ihtiyacının 2 katı güvenlik payı kontrol edilir; böylece Depo-B (yakıt) ve Depo-C (mühimmat) yakın araçlara aktif hizmet verebilir.
    * **Depo Yük Dengeleme:** Bir depoya birden fazla araç yönlendiğinde her ek araç için `+2,8 km` yoğunluk cezası eklenerek filo **Depo-A, Depo-B ve Depo-C** arasında dengelenir; gerekçe metninde sebebi açıkça gösterilir.
    * **Gerçek Onay & Geri Al (Atomik SQLite WAL):**
-     * **Onayla:** Bekleyen Kafka verileri DB'ye işlenir, ardından tek transaction içinde seçilen deponun `depot_inventory` stoğundan düşülür ve aracın `vehicles` yakıt/mühimmatı artırılır.
-     * **Reddet:** Öneri kaldırılır ve deponun yoğunluk kotası anında serbest kalır.
-     * **Geri Al:** Onaylanmış işlem veritabanında birebir tersine çevrilir (stok depoya iade edilir, araç eski değerine döner).
+     * **Onayla:** Bekleyen Kafka verileri DB'ye işlenir, ardından tek transaction içinde seçilen deponun `depot_inventory` stoğundan düşülür, aracın `vehicles` yakıt/mühimmatı artırılır ve karar `decisions_log` tablosuna (`approved`) kalıcı kaydedilir.
+     * **Reddet:** Öneri kaldırılır, deponun yoğunluk kotası anında serbest kalır ve karar `decisions_log` tablosuna (`rejected`) kaydedilir.
+     * **Geri Al:** Onaylanmış işlem veritabanında birebir tersine çevrilir (stok depoya iade edilir, araç eski değerine döner) ve `decisions_log` tablosuna (`reverted`) işlenir.
 2. **`services/kafka_feed.py` (Canlı Olay Akışı & Periyodik DB Yazımı):**
    * Arka planda `127.0.0.1:9092` (`demo.yakit`) topic'ini dinler; gelen yakıt/mühimmat/GPS güncellemelerini **anında** harita ve KPI'lara yansıtır.
    * Disk yükünü düşük tutmak için değişen araçları **her 10 saniyede bir** (ve AI sorgusu veya komutan onayı öncesi anında) tek bir SQLite WAL transaction'ı ile `vehicles.db`'ye yazar.
