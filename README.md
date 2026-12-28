@@ -12,6 +12,7 @@ savdes/
 ├── gelistirici-paneli/  # Geliştirici / DevOps servis yönetim ve log paneli (:5055) — Demo
 ├── speech-to-sql/       # Sesli / yazılı Türkçe sorguları SQL'e çeviren yerel AI motoru (:5050) — Demo
 ├── Kafka/               # Canlı araç telemetri akışı (10 araçlık demo Producer & Consumer)
+├── DataSets/            # Çoklu ortam gerçek büyük veri kaynakları envanteri (~48,8M satır · gitignored)
 ├── odoo/                # Odoo ERP entegrasyonu (Planlanan faz)
 └── simulator/           # Yüksek hacimli / senaryolu telemetri simülatörü (Planlanan faz)
 ```
@@ -22,9 +23,20 @@ savdes/
 - **[gelistirici-paneli/](gelistirici-paneli/README.md)** *(Geliştirici — `:5055`, Demo)*: Servis sağlığı takibi, tek tıkla başlat/durdur, filo/depo tablosu ve canlı log ekranı.
 - **[speech-to-sql/](speech-to-sql/README.md)** *(AI Çekirdek — `:5050`, Demo)*: Ollama (`qwen3:8b`, `think=False`), salt-okunur SQLite (`dist_km`, `decisions_log`), 45 soruluk doğruluk/güvenlik benchmark'ı (`test/eval_sql.py`) ve bağımsız test arayüzü.
 - **[Kafka/](Kafka/README.md)** *(Akış Hattı — Demo)*: Docker üzerinde çalışan Apache Kafka (`localhost:9092`) için 10 araçlık sürekli telemetri Producer/Consumer akışı ve periyodik WAL SQLite senkronu.
+- **[DataSets/](DataSets/README.md)** *(Gerçek Büyük Veri Envanteri — ~48,8M Satır / ~6,05 GB Açık Veri)*: Kara (**Michigan VED**), Deniz (**NOAA AIS 2026**) ve Hava (**OpenSky ADS-B + Uçak DB**) kaynaklarının şemaları, boyutları ve resmi indirme bağlantıları *(ham veri dosyaları `.gitignore` ile hariç tutulur)*.
 - **[simulator/](simulator/README.md)** *(Planlanan)*: Ani yük (burst), yüksek mesaj hızı, veri kesintisi ve anomali senaryoları üretecek stres testi simülatörü.
 - **[odoo/](odoo/README.md)** *(Planlanan)*: Onaylanan ikmal kararlarının Kafka üzerinden olay güdümlü olarak aktarılacağı ERP entegrasyon modülü.
 - **[SAVDES_Sistem_Kilavuzu.pdf](SAVDES_Sistem_Kilavuzu.pdf)**: Demo sürümünün klasör yapısını, Komuta Ekranı çalışma mantıklarını, onay/ret/geri al süreçlerini ve mimarisini anlatan teknik kılavuz.
+
+## Gerçek Büyük Veri Kaynakları (Faz 2 Hedef Yükü)
+
+Projenin bir sonraki aşamasında sentetik 10 araçlık akış yerine, **3 farklı ortamdan (~48,8 milyon satır, ~6,05 GB ham veri)** gerçek sensör verileri kullanılacaktır *(detaylar, sütun analizleri ve indirme linkleri için [DataSets/README.md](DataSets/README.md))*:
+
+| Ortam | Veri Seti | Açık Boyut | Satır Sayısı | Format & Zaman Standardı |
+| :--- | :--- | :---: | :---: | :--- |
+| **Kara** | [Michigan VED](https://github.com/gsoh/VED) | 2,98 GB | **22.436.808** | `CSV` + `XLSX` · Göreli (`DayNum` + `ms`) |
+| **Deniz** | [NOAA MarineCadastre AIS 2026](https://marinecadastre.gov/ais/) | ~2,31 GB | **24.555.549** | `.csv.zst` · ISO (`YYYY-MM-DD HH:MM:SS`) |
+| **Hava** | [OpenSky Network ADS-B](https://s3.opensky-network.org/data-samples/) | ~0,75 GB | **1.164.381** + 616.743 meta | `.csv.xz` + `CSV` · Unix Epoch (sn) |
 
 ## Demo vs. Hedef Büyük Veri Mimarisi
 

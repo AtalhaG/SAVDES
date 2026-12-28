@@ -16,5 +16,12 @@ __pycache__/
 *.db-wal
 *.db-shm
 
+# Büyük veri setleri (GitHub'a gönderilmez, yalnızca DataSets/README.md takip edilir)
+DataSets/*
+!DataSets/README.md
+*.csv.zst
+*.csv.xz
+*.7z
+
 # Veritabanını repoya atmak istemezseniz aşağıdaki satırın başındaki # işaretini kaldırın:
 # vehicles.db
